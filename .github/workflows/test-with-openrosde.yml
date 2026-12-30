@@ -27,4 +27,4 @@ jobs:
       core-ref: dev
       extra-extensions: openrosde-device-onrobot
       # The setup of the UR5e alone, since a device of ROS 1 cannot build on a setup of ROS 2.
-      setups: ur5e
+      setups: ur5e-ros1

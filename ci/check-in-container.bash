@@ -1,12 +1,12 @@
 #!/bin/bash
 
 # This script checks the OnRobot device inside the container of a setup that activates it, as part of the CI of OpenRoSDE.
-# 'gitlab-ci/run-extension-checks.bash' of OpenRoSDE runs it once the Catkin workspaces of the setup are built and sourced, in a container without any network.
+# 'ci/run-extension-checks.bash' of OpenRoSDE runs it once the Catkin workspaces of the setup are built and sourced, in a container without any network.
 # It resolves every launch file of 'openrosde_onrobot_launch' with 'roslaunch --files' and '--dump-params', which start no node, compiles its Python nodes, and renders the OnRobot Quick Changer with 'xacro', then checks it with 'check_urdf' and its links, joints, and origins.
 #
 # Usage: bash ./ci/check-in-container.bash <robot-setup>
 #
-# <robot-setup>: The setup whose container runs the check, such as 'ur5e'.
+# <robot-setup>: The setup whose container runs the check, such as 'ur5e-ros1'.
 
 ################################################################################
 

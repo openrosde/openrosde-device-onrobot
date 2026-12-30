@@ -39,7 +39,7 @@ It is an extension that OpenRoSDE finds by name once it is cloned into `extensio
     ```shell
     bash ./BUILD-DOCKER-IMAGE.bash
     bash ./RUN-DOCKER-CONTAINER.bash
-    openrosde-reset-catkin-workspaces
+    openrosde-reset-ros-workspaces
     ```
 
 4. Start the driver of the gripper in the container:
@@ -54,9 +54,9 @@ A setup usually activates the device in its template and starts its launch files
 
 | Path                                        | Content                                                                                                                                                                                                                                 |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docker/onrobot-devel/Dockerfile`           | Docker layer `onrobot-devel`, built on the image below it: `ros_control`, `ros_controllers`, and `pymodbus`.                                                                                                                            |
+| `docker/onrobot-ros1-devel/Dockerfile`      | Docker layer `onrobot-ros1-devel`, built on the image below it: `ros_control`, `ros_controllers`, and `pymodbus`.                                                                                                                       |
 | `docker/docker-compose-onrobot.yaml`        | Docker Compose overlay, which passes `OPENROSDE_ONROBOT_COMPUTE_BOX_IP` to the container.                                                                                                                                               |
-| `ros/onrobot_catkin_ws/`                    | Catkin workspace with `openrosde_onrobot_launch`, `openrosde_onrobot_description` (the OnRobot Quick Changer), and the Git submodules `onrobot` and `roboticsgroup_upatras_gazebo_plugins` (mimic joints of the RG grippers in Gazebo). |
+| `ros1/onrobot_catkin_ws/`                   | Catkin workspace with `openrosde_onrobot_launch`, `openrosde_onrobot_description` (the OnRobot Quick Changer), and the Git submodules `onrobot` and `roboticsgroup_upatras_gazebo_plugins` (mimic joints of the RG grippers in Gazebo). |
 | `patches/`                                  | Patch of the `onrobot` submodule that comments out the `world` link of the RG2 description and its joint.                                                                                                                               |
 | `ci/check-in-container.bash`                | Check of the device, which the CI runs in the container of a setup with no network.                                                                                                                                                     |
 | `docs/onrobot.md`                           | Documentation of the device.                                                                                                                                                                                                            |
@@ -69,22 +69,22 @@ The layout is the one of the core, which the [Extensions](https://github.com/ope
 
 ## 📖 Documentation
 
-| Document                                                                                             | Description                                                                                     |
-| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [OnRobot Grippers](docs/onrobot.md)                                                                  | Hardware, configuration, network, launch files, gripper action, joint states, and quick changer |
-| [`openrosde_onrobot_launch`](ros/onrobot_catkin_ws/src/openrosde_onrobot_launch/README.md)           | Launch files and parameters of the nodes                                                        |
-| [`openrosde_onrobot_description`](ros/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md) | Macro of the OnRobot Quick Changer and its parameters                                           |
-| [Basic Usage](https://github.com/openrosde/openrosde/blob/dev/docs/basic-usage.md)                   | Full setup guide of the core of OpenRoSDE                                                       |
-| [Extensions](https://github.com/openrosde/openrosde/blob/dev/docs/extensions.md)                     | How OpenRoSDE finds the files of a cloned extension and tests it                                |
+| Document                                                                                              | Description                                                                                     |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [OnRobot Grippers](docs/onrobot.md)                                                                   | Hardware, configuration, network, launch files, gripper action, joint states, and quick changer |
+| [`openrosde_onrobot_launch`](ros1/onrobot_catkin_ws/src/openrosde_onrobot_launch/README.md)           | Launch files and parameters of the nodes                                                        |
+| [`openrosde_onrobot_description`](ros1/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md) | Macro of the OnRobot Quick Changer and its parameters                                           |
+| [Basic Usage](https://github.com/openrosde/openrosde/blob/dev/docs/basic-usage.md)                    | Full setup guide of the core of OpenRoSDE                                                       |
+| [Extensions](https://github.com/openrosde/openrosde/blob/dev/docs/extensions.md)                      | How OpenRoSDE finds the files of a cloned extension and tests it                                |
 
 ## 🧪 Continuous Integration
 
 `.github/workflows/test-with-openrosde.yml` runs on every push to `dev` or `main`, on every pull request, and by hand (`workflow_dispatch`).
 It calls the reusable workflow `extension.yml` of the core, `openrosde/openrosde/.github/workflows/extension.yml@dev` with `core-ref: dev`, which publishes nothing:
 
-- It checks out the core on `dev` and clones the public extensions that `gitlab-ci/extensions.repos` of the core pins, then checks out the commit under test into `extensions/openrosde-device-onrobot/`, so that a pull request from a fork is tested too.
-- No setup of the core lists this device, and the core does not pin devices in `gitlab-ci/extensions.repos`, so the workflow passes `extra-extensions: openrosde-device-onrobot`, which adds the device to every setup.
-- It passes `setups: ur5e`, so that this device of ROS 1 is tested on the setup `ur5e` alone and never built on a setup of ROS 2.
+- It checks out the core on `dev` and clones the public extensions that `ci/extensions.repos` of the core pins, then checks out the commit under test into `extensions/openrosde-device-onrobot/`, so that a pull request from a fork is tested too.
+- No setup of the core lists this device, and the core does not pin devices in `ci/extensions.repos`, so the workflow passes `extra-extensions: openrosde-device-onrobot`, which adds the device to every setup.
+- It passes `setups: ur5e-ros1`, so that this device of ROS 1 is tested on the setup `ur5e-ros1` alone and never built on a setup of ROS 2.
 - It builds the image of the UR5e locally on the published images of the core, then the Docker layer and the Catkin workspace of this device.
 - It checks every launch entry point of the panes of the setup and runs `ci/check-in-container.bash` of this device in a container with no network.
 - It also checks that no script of the CI can move a robot, and that the meshes of the workspaces convert into valid GLB files.

@@ -36,14 +36,14 @@ Third-Party Components
 ----------------------
 
 onrobot
-  Git submodule at 'ros/onrobot_catkin_ws/src/onrobot', cloned from https://github.com/UOsaka-Harada-Laboratory/onrobot rather than held in this repository.
+  Git submodule at 'ros1/onrobot_catkin_ws/src/onrobot', cloned from https://github.com/UOsaka-Harada-Laboratory/onrobot rather than held in this repository.
   License: MIT License, Copyright (c) 2022 Takuya Kiyokawa, with the permission notice above.
-  'patches/ros/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch' carries lines of its 'onrobot_rg_description/urdf/onrobot_rg2.xacro'.
+  'patches/ros1/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch' carries lines of its 'onrobot_rg_description/urdf/onrobot_rg2.xacro'.
 
 roboticsgroup_upatras_gazebo_plugins
-  Git submodule at 'ros/onrobot_catkin_ws/src/roboticsgroup_upatras_gazebo_plugins', cloned from https://github.com/roboticsgroup/roboticsgroup_upatras_gazebo_plugins rather than held in this repository.
+  Git submodule at 'ros1/onrobot_catkin_ws/src/roboticsgroup_upatras_gazebo_plugins', cloned from https://github.com/roboticsgroup/roboticsgroup_upatras_gazebo_plugins rather than held in this repository.
   License: BSD 3-Clause License, Copyright 2014 Konstantinos Chatzilygeroudis.
 
 ros_control, ros_controllers, and pymodbus
-  Installed by 'docker/onrobot-devel/Dockerfile' from the ROS repositories and from PyPI, never held in this repository.
+  Installed by 'docker/onrobot-ros1-devel/Dockerfile' from the ROS repositories and from PyPI, never held in this repository.
   License: BSD 3-Clause License, each with its own copyright holders.

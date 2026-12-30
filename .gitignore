@@ -1,10 +1,10 @@
 # Files that 'catkin build' and 'catkin_init_workspace' create in the Catkin workspaces.
-**/ros/*_catkin_ws/CMakeLists.txt
-**/ros/*_catkin_ws/.catkin_tools/
-**/ros/*_catkin_ws/build/
-**/ros/*_catkin_ws/devel/
-**/ros/*_catkin_ws/logs/
-**/ros/*_catkin_ws/src/CMakeLists.txt
+**/ros1/*_catkin_ws/CMakeLists.txt
+**/ros1/*_catkin_ws/.catkin_tools/
+**/ros1/*_catkin_ws/build/
+**/ros1/*_catkin_ws/devel/
+**/ros1/*_catkin_ws/logs/
+**/ros1/*_catkin_ws/src/CMakeLists.txt
 
 # Python bytecode.
 __pycache__/

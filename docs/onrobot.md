@@ -124,11 +124,11 @@ roslaunch openrosde_onrobot_launch onrobot_rg_joy_button.launch joy_topic:=/spac
 - The body is drawn as a cylinder of the size of the quick changer, 71 mm across and 13.6 mm thick, since this repository ships no mesh of it.
 - `visual_mesh` and `collision_mesh` take the URIs of meshes that replace the cylinder, such as meshes that a setup holds, and change nothing else.
 
-See the README of [`openrosde_onrobot_description`](../ros/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md) for every parameter.
+See the README of [`openrosde_onrobot_description`](../ros1/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md) for every parameter.
 
 ## 🩹 Submodule Patch
 
-`patches/ros/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch` comments out the `world` link of `onrobot_rg2.xacro` and its joint, which would duplicate the `world` link of the robot that carries the gripper.
+`patches/ros1/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch` comments out the `world` link of `onrobot_rg2.xacro` and its joint, which would duplicate the `world` link of the robot that carries the gripper.
 `bash ./scripts/update-git-submodules.bash` of OpenRoSDE applies it to the `onrobot` submodule of this device.
 
 ## 📋 Launch Files Reference
