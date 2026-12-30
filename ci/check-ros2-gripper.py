@@ -7,7 +7,8 @@ The script starts the driver, the gripper action, the joystick button, and the j
 - that the driver sends nothing at start, and that the service opens, closes, and sets a width, and answers once the gripper has stopped,
 - that it tells an object between the fingers, a command that it does not know, and a safety switch that stopped the gripper,
 - that the action and the button drive the same gripper, the button from the real state of the gripper,
-- that the stop of the driver and a cancel of the action stop the fingers during a command, also when the cancel comes right after the goal,
+- that the stop of the driver and a cancel of the action stop the fingers during a command, also when the cancel comes right after the goal, and that a stop covers the commands that wait,
+- that a goal whose position is not a number moves nothing, and that a goal ends when the driver dies during it,
 - and that the angles of the finger joints follow the width.
 
 Usage: check-ros2-gripper.py
@@ -35,6 +36,9 @@ from std_srvs.srv import Trigger
 
 PREFIX = "/openrosde_onrobot_check"
 PORT = 15502
+
+# Seconds after which the action gives up a command without an answer, less than its default so that the check stays short.
+COMMAND_TIMEOUT = 8.0
 
 
 class SimulatedComputeBox(ModbusSparseDataBlock):
@@ -92,8 +96,9 @@ class PowerRegister(ModbusSparseDataBlock):
 
 
 class GripperCheck:
-    def __init__(self, compute_box):
+    def __init__(self, compute_box, restart_driver):
         self.compute_box = compute_box
+        self.restart_driver = restart_driver
         self.node = rclpy.create_node("onrobot_check")
         self.status = None
         self.joint_state = None
@@ -177,6 +182,14 @@ class GripperCheck:
         response = self.result(future)
         if stop is None or not stop.success or response is None or response.success or "stopped at" not in response.message or not 0 < self.compute_box.width < 1000:
             return "a stop during a command gave %s and %s with the fingers at %d" % (stop, response, self.compute_box.width)
+        success, message = self.command("o")
+        futures = [self.command_client.call_async(SetCommand.Request(command=command)) for command in ("500", "c")]
+        self.wait(lambda: self.compute_box.width < 1000, 5.0)
+        stop = self.result(self.stop_client.call_async(Trigger.Request()))
+        responses = [self.result(future) for future in futures]
+        self.wait(lambda: False, 1.0)
+        if not success or stop is None or None in responses or any(response.success for response in responses) or not 500 < self.compute_box.width < 1000:
+            return "a stop during a command, with another one that waits, gave %s and %s with the fingers at %d" % (stop, responses, self.compute_box.width)
         for seconds in (0.3, 0.0, 0.0, 0.0):
             success, message = self.command("o")
             goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal()))
@@ -197,6 +210,24 @@ class GripperCheck:
         if not success or None in answers or any(result is None or result.status != GoalStatus.STATUS_CANCELED for result in results) or not 0 < self.compute_box.width < 1000:
             return "a cancel of two goals gave %s with the fingers at %d" % (results, self.compute_box.width)
         print("A stop and a cancel stopped the fingers during a command.")
+
+        count = len(self.compute_box.commands)
+        goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal(command=GripperCommandMessage(position=float("nan")))))
+        result = self.result(goal_handle.get_result_async())
+        if result is None or result.status != GoalStatus.STATUS_ABORTED or len(self.compute_box.commands) != count:
+            return "a goal whose position is not a number gave %s" % result
+        success, message = self.command("o")
+        goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal()))
+        self.wait(lambda: self.compute_box.width < 1000, 5.0)
+        self.restart_driver()
+        result = self.result(goal_handle.get_result_async(), COMMAND_TIMEOUT + 5.0)
+        if not success or result is None or result.status != GoalStatus.STATUS_ABORTED:
+            return "a goal whose driver died gave %s" % result
+        goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal(command=GripperCommandMessage(position=0.1))))
+        result = self.result(goal_handle.get_result_async())
+        if result is None or result.status != GoalStatus.STATUS_SUCCEEDED or round(self.compute_box.width) != 1100:
+            return "the goal after the death of the driver gave %s with the fingers at %d" % (result, self.compute_box.width)
+        print("The action refused a position that is not a number, and gave up a goal whose driver had died.")
 
         self.compute_box.is_stopped_by_safety = True
         success, message = self.command("c")
@@ -219,14 +250,23 @@ def main():
     library = os.path.join(get_package_prefix("openrosde_onrobot_launch"), "lib", "openrosde_onrobot_launch")
     arguments = {
         "onrobot_rg_driver.py": ["-p", "ip:=127.0.0.1", "-p", "port:=%d" % PORT, "-p", "status_topic:=" + PREFIX + "/status", "-p", "service_name:=" + PREFIX + "/set_command"],
-        "onrobot_rg_gripper_action.py": ["-p", "action_name:=" + PREFIX + "/gripper_action", "-p", "gripper_service_name:=" + PREFIX + "/set_command"],
+        "onrobot_rg_gripper_action.py": ["-p", "action_name:=" + PREFIX + "/gripper_action", "-p", "gripper_service_name:=" + PREFIX + "/set_command", "-p", "command_timeout:=%.1f" % COMMAND_TIMEOUT],
         "onrobot_rg_joy_button.py": ["-p", "joy_topic:=" + PREFIX + "/joy", "-p", "status_topic:=" + PREFIX + "/status", "-p", "gripper_service_name:=" + PREFIX + "/set_command"],
         "onrobot_rg_joint_states.py": ["-p", "prefix:=check_", "-p", "status_topic:=" + PREFIX + "/status", "-r", "/joint_states:=" + PREFIX + "/joint_states"],
     }
-    processes = [subprocess.Popen([os.path.join(library, name), "--ros-args"] + values) for name, values in arguments.items()]
+
+    def start(name):
+        return subprocess.Popen([os.path.join(library, name), "--ros-args"] + arguments[name])
+
+    def restart_driver():
+        processes[0].kill()
+        processes[0].wait()
+        processes[0] = start("onrobot_rg_driver.py")
+
+    processes = [start(name) for name in arguments]
     try:
         rclpy.init()
-        failure = GripperCheck(compute_box).run()
+        failure = GripperCheck(compute_box, restart_driver).run()
         for name, process in zip(arguments, processes):
             if process.poll() is not None:
                 failure = "'%s' stopped with the exit code %d" % (name, process.returncode)

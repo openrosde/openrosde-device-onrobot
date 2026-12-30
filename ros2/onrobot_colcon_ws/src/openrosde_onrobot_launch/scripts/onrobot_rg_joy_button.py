@@ -35,9 +35,12 @@ class OnrobotRgJoyButton(Node):
         self.is_open = self.declare_parameter("gripper_initial_state", "open").value.lower() != "closed"
         self.max_width = MAX_WIDTHS[self.declare_parameter("gripper", "rg2").value]
         status_topic = self.declare_parameter("status_topic", "/OnRobotRGInput").value
+        # Seconds after which a command without an answer counts as lost, such as when the driver died during it, more than the driver takes for any motion.
+        self.command_timeout = self.declare_parameter("command_timeout", 30.0).value
 
         self.was_pressed = False
         self.pending_command = None
+        self.command_time = 0.0
         self.status = None
         self.status_time = 0.0
         self.gripper_client = self.create_client(SetCommand, gripper_service_name)
@@ -57,7 +60,9 @@ class OnrobotRgJoyButton(Node):
     def _toggle_gripper(self):
         # Leave out a press during a motion, whose end tells the next state.
         if self.pending_command is not None and not self.pending_command.done():
-            return
+            if time.monotonic() - self.command_time < self.command_timeout:
+                return
+            self.gripper_client.remove_pending_request(self.pending_command)
         if not self.gripper_client.service_is_ready():
             self.get_logger().warning("The service '%s' is not ready." % self.gripper_client.srv_name, throttle_duration_sec=5.0)
             return
@@ -66,6 +71,7 @@ class OnrobotRgJoyButton(Node):
         if self.status is not None and time.monotonic() - self.status_time < STATUS_TIMEOUT:
             self.is_open = not self.status.grip_detected and self.status.width >= self.max_width / 2
         self.pending_command = self.gripper_client.call_async(SetCommand.Request(command=self.gripper_close_command if self.is_open else self.gripper_open_command))
+        self.command_time = time.monotonic()
         self.pending_command.add_done_callback(self._handle_response)
 
     def _handle_response(self, future):

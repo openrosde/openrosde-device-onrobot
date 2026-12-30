@@ -68,7 +68,7 @@ rosservice call /onrobot_rg/set_command "command: 'o'"
 ros2 service call /onrobot_rg/set_command openrosde_onrobot_msgs/srv/SetCommand "{command: 'o'}"
 ```
 
-On ROS 2, the driver also serves `/onrobot_rg/stop`, which stops the fingers where they are, also during a command:
+On ROS 2, the driver also serves `/onrobot_rg/stop`, which stops the fingers where they are, also during a command, and ends the commands that still wait for their turn:
 
 ```shell
 ros2 service call /onrobot_rg/stop std_srvs/srv/Trigger
@@ -110,6 +110,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_gripper_action.launch
 ```
 
 A goal with a position of `0.05` or more opens the gripper, and a smaller one closes it.
+The action leaves the `max_effort` of a goal out, so the gripper always grips with its full force, 40 N for an RG2 and 120 N for an RG6.
 On ROS 1, the node answers on the `result` and `status` topics of the action, as a client that sends one goal at a time expects, rather than running a full `actionlib` server.
 On ROS 2, it is a full action server: a goal ends when the gripper has stopped, and a cancel stops the fingers where they are.
 

@@ -17,13 +17,15 @@ onrobot_rg_control and onrobot_rg_modbus_tcp of the Harada Laboratory of Osaka U
 https://github.com/UOsaka-Harada-Laboratory/onrobot (MIT License, Copyright (c) 2022 Takuya Kiyokawa).
 """
 
+import socket
+import struct
 import threading
 import time
 
 import rclpy
 from openrosde_onrobot_msgs.msg import GripperStatus
 from openrosde_onrobot_msgs.srv import SetCommand
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.duration import Duration
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
@@ -43,6 +45,9 @@ FORCE_STEP = 25
 # Seconds that a motion may take to start, then to end.
 MOTION_START_TIME = 0.5
 MOTION_TIMEOUT = 10.0
+
+# Commands that the driver takes at once, the running one and those that wait for their turn, each of which holds a thread.
+MAX_COMMANDS = 4
 
 
 class ComputeBoxBackend:
@@ -69,20 +74,29 @@ class ComputeBoxBackend:
         self.address = node.declare_parameter("ip", "192.168.1.1").value
         port = node.declare_parameter("port", 502).value
         self.changer_address = node.declare_parameter("changer_addr", 65).value
-        self.client = ModbusTcpClient(self.address, port=port, timeout=1)
+        self.client = ModbusTcpClient(self.address, port=port, timeout=1, retries=0)
         self.lock = threading.Lock()
         self.is_connected = None
         self.next_connection_time = 0.0
 
-    def _request(self, call):
-        """Return the answer of the Compute Box, or None while it does not answer."""
+    def _connect(self):
+        if self.client.connected:
+            return True
+        if not self.client.connect():
+            return False
+        # Drop what a broken connection still holds when it closes, since the system would otherwise deliver a command that failed long ago once the link is back.
+        self.client.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        return True
+
+    def _request(self, call, is_urgent=False):
+        """Return the answer of the Compute Box, or None while it does not answer, which only an urgent call tries again at once."""
         with self.lock:
-            if not self.is_connected:
+            if not self.is_connected and not is_urgent:
                 if time.monotonic() < self.next_connection_time:
                     return None
                 self.next_connection_time = time.monotonic() + self.RECONNECTION_PERIOD
             try:
-                answer = call(self.client) if self.client.connected or self.client.connect() else None
+                answer = call(self.client) if self._connect() else None
             except (self.modbus_exception, OSError):
                 answer = None
             if answer is not None and answer.isError():
@@ -120,7 +134,7 @@ class ComputeBoxBackend:
         return self._request(lambda client: client.write_registers(self.COMMAND_ADDRESS, [force, width, self.GRIP_WITH_OFFSET], slave=self.changer_address)) is not None
 
     def stop(self):
-        return self._request(lambda client: client.write_registers(self.CONTROL_ADDRESS, [self.STOP], slave=self.changer_address)) is not None
+        return self._request(lambda client: client.write_registers(self.CONTROL_ADDRESS, [self.STOP], slave=self.changer_address), is_urgent=True) is not None
 
     def restart_power(self):
         return self._request(lambda client: client.write_registers(0, [2], slave=self.POWER_DEVICE)) is not None
@@ -238,8 +252,10 @@ class OnrobotRgDriver(Node):
         self.stop_count = 0
         self.stop_lock = threading.Lock()
 
-        # The service waits for the status of the gripper, so the two run side by side.
-        command_group = MutuallyExclusiveCallbackGroup()
+        # The service waits for the status of the gripper, so the two run side by side, and each command waits in a thread of its own for the end of those before.
+        command_group = ReentrantCallbackGroup()
+        self.command_lock = threading.Lock()
+        self.command_slots = threading.Semaphore(MAX_COMMANDS)
         self.status_publisher = self.create_publisher(GripperStatus, status_topic, 10)
         self.status_timer = self.create_timer(1.0 / publish_rate, self._update_status, callback_group=MutuallyExclusiveCallbackGroup())
         self.command_service = self.create_service(SetCommand, service_name, self._handle_set_command, callback_group=command_group)
@@ -247,7 +263,7 @@ class OnrobotRgDriver(Node):
         # A stop never waits for the end of a command.
         self.stop_service = self.create_service(Trigger, "/onrobot_rg/stop", self._handle_stop, callback_group=MutuallyExclusiveCallbackGroup())
         if self.initial_command:
-            self.initial_timer = self.create_timer(1.0, self._send_initial_command, callback_group=command_group)
+            self.initial_timer = self.create_timer(1.0, self._send_initial_command, callback_group=MutuallyExclusiveCallbackGroup())
 
     def _update_status(self):
         status = self.backend.read_status()
@@ -296,8 +312,18 @@ class OnrobotRgDriver(Node):
             return None
 
     def _set_command(self, command):
-        """Send a command to the gripper, wait until it stops, and return whether it did, with a message."""
+        """Send a command to the gripper once those before it have ended, wait until it stops, and return whether it did, with a message."""
+        # A stop also covers the commands that wait for their turn.
         stop_count = self.stop_count
+        if not self.command_slots.acquire(blocking=False):
+            return False, "Too many commands wait for the gripper."
+        try:
+            with self.command_lock:
+                return self._run_command(command, stop_count)
+        finally:
+            self.command_slots.release()
+
+    def _run_command(self, command, stop_count):
         status = self._wait_until_still(0.0)
         if status is None:
             return False, "The gripper gives no status, or does not stop."
@@ -306,12 +332,14 @@ class OnrobotRgDriver(Node):
             return False, "The command '%s' is not 'o', 'c', 'i', 'd', or a width in 1/10 millimeters." % command
         if status.safety_circuit_1_triggered or status.safety_circuit_2_triggered:
             return False, "A safety switch of the gripper stopped it: clear the fingers, then call '/onrobot_rg/restart_power'."
+        if command.strip().lower() in ("i", "d") and self.target_width is None and status.grip_detected:
+            return False, "Nothing tells to which width the gripper squeezes its object after a stop or a new start of the driver, so send 'c' or 'o' first."
         with self.stop_lock:
             if self.stop_count != stop_count:
                 return False, "A stop came before the command."
             is_taken = self.backend.move(*target)
         if not is_taken:
-            return False, "The gripper did not take the command."
+            return False, "The gripper did not confirm the command, so it may move or not."
         self.target_width, self.force = target
         status = self._wait_until_still(MOTION_START_TIME)
         if status is None:
@@ -329,7 +357,8 @@ class OnrobotRgDriver(Node):
         return response
 
     def _handle_restart_power(self, request, response):
-        response.success = self.backend.restart_power()
+        with self.command_lock:
+            response.success = self.backend.restart_power()
         response.message = "The power of the grippers restarts." if response.success else "The OnRobot Compute Box does not answer."
         return response
 
@@ -337,14 +366,14 @@ class OnrobotRgDriver(Node):
         with self.stop_lock:
             self.stop_count += 1
             response.success = self.backend.stop()
-        response.message = "The gripper stops." if response.success else "The gripper did not take the stop."
+        response.message = "The gripper stops." if response.success else "The gripper did not confirm the stop."
         self.get_logger().info(response.message)
         return response
 
     def _send_initial_command(self):
-        """Send the initial command until the gripper takes it, then never again."""
+        """Send the initial command until the gripper takes it or somebody stops it, then never again."""
         success, message = self._set_command(self.initial_command)
-        if success:
+        if success or self.stop_count > 0:
             self.initial_timer.cancel()
             self.get_logger().info("Initial command '%s': %s" % (self.initial_command, message))
 
@@ -352,7 +381,7 @@ class OnrobotRgDriver(Node):
 def main():
     rclpy.init()
     try:
-        rclpy.spin(OnrobotRgDriver(), executor=MultiThreadedExecutor(num_threads=4))
+        rclpy.spin(OnrobotRgDriver(), executor=MultiThreadedExecutor(num_threads=MAX_COMMANDS + 4))
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
 

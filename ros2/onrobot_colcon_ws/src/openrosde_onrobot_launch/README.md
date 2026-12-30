@@ -24,9 +24,11 @@ Every launch file except the action takes `gripper:=rg2` or `gripper:=rg6`, and 
 `onrobot_rg_driver.py` publishes `openrosde_onrobot_msgs/msg/GripperStatus` on `/OnRobotRGInput` ten times per second, and serves:
 
 - `/onrobot_rg/set_command`, which takes `o` to open, `c` to close, `i` and `d` to raise and lower the grip force by 2.5 N, or a width in 1/10 millimeters.
+- `/onrobot_rg/stop`, which stops the fingers where they are, and ends every command that still waits for its turn.
 - `/onrobot_rg/restart_power`, which restarts the power of the gripper after a safety switch stopped it.
 
 The answer of `/onrobot_rg/set_command` comes once the gripper has stopped, and says whether it holds an object.
+Commands run one after the other, and the driver refuses more than four at once.
 The parameter `backend` selects what moves the fingers:
 
 | Backend       | Moves                                                                                                                                 |

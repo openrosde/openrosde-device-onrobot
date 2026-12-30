@@ -8,6 +8,8 @@ the command service of onrobot_rg_driver.py (/onrobot_rg/set_command), and the g
 gripper has stopped. A cancel stops the fingers where they are, with its service /onrobot_rg/stop.
 """
 
+import math
+
 import rclpy
 from control_msgs.action import GripperCommand
 from openrosde_onrobot_msgs.srv import SetCommand
@@ -29,6 +31,8 @@ class OnrobotRgGripperAction(Node):
         self.gripper_close_command = self.declare_parameter("gripper_close_command", "c").value
         # A commanded position at or above this threshold opens the gripper, below it closes.
         self.open_position_threshold = self.declare_parameter("open_position_threshold", 0.05).value
+        # Seconds after which a command without an answer counts as lost, such as when the driver died during it, more than the driver takes for any motion.
+        self.command_timeout = self.declare_parameter("command_timeout", 30.0).value
 
         self.gripper_client = self.create_client(SetCommand, gripper_service_name)
         self.stop_client = self.create_client(Trigger, "/onrobot_rg/stop")
@@ -49,14 +53,26 @@ class OnrobotRgGripperAction(Node):
     def _send_stop(self):
         self.stop_client.call_async(Trigger.Request())
 
+    def _give_up(self, future):
+        """End a command that got no answer, with a stop, so that a driver that still holds it does not run it later."""
+        if not future.done():
+            self._send_stop()
+            self.gripper_client.remove_pending_request(future)
+            future.set_result(SetCommand.Response(message="The driver of the gripper did not answer in %.0f seconds." % self.command_timeout))
+
     async def _execute_goal(self, goal_handle):
         command = goal_handle.request.command
         success = False
         if goal_handle.is_cancel_requested:
             pass
+        elif not math.isfinite(command.position):
+            self.get_logger().warning("The position of the goal is not a number.")
         elif self.gripper_client.service_is_ready():
             is_opening = command.position >= self.open_position_threshold
-            response = await self.gripper_client.call_async(SetCommand.Request(command=self.gripper_open_command if is_opening else self.gripper_close_command))
+            future = self.gripper_client.call_async(SetCommand.Request(command=self.gripper_open_command if is_opening else self.gripper_close_command))
+            timer = self.create_timer(self.command_timeout, lambda: self._give_up(future))
+            response = await future
+            self.destroy_timer(timer)
             success = response.success
             if not success:
                 self.get_logger().warning(response.message)
