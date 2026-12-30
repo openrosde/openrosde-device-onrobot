@@ -15,10 +15,13 @@ It is an extension that OpenRoSDE finds by name once it is cloned into `extensio
 
 ## 🦾 Supported Devices
 
-| Device                                                                 | Driver                                                                                   | Documentation                                                 |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| OnRobot RG2 and RG6 electric grippers, through the OnRobot Compute Box | `onrobot_rg_control` of [`onrobot`](https://github.com/UOsaka-Harada-Laboratory/onrobot) | [docs/onrobot.md](docs/onrobot.md)                            |
-| OnRobot Quick Changer, robot side (QC-R v3)                            | Description only                                                                         | [docs/onrobot.md](docs/onrobot.md#-quick-changer-description) |
+| Device                                                                 | Driver                                                                                                                                  | Documentation                                                 |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| OnRobot RG2 and RG6 electric grippers, through the OnRobot Compute Box | `onrobot_rg_control` of [`onrobot`](https://github.com/UOsaka-Harada-Laboratory/onrobot) on ROS 1, and a driver of this device on ROS 2 | [docs/onrobot.md](docs/onrobot.md)                            |
+| OnRobot Quick Changer, robot side (QC-R v3)                            | Description only                                                                                                                        | [docs/onrobot.md](docs/onrobot.md#-quick-changer-description) |
+
+> [!WARNING]
+> **On ROS 2, this device has run against a simulated OnRobot Compute Box and in Gazebo only, and never on a real gripper.**
 
 ## 🚀 Quick Start
 

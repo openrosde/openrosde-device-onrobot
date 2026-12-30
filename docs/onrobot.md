@@ -3,6 +3,9 @@
 Documentation of the OnRobot device of OpenRoSDE, which packages the [`onrobot`](https://github.com/UOsaka-Harada-Laboratory/onrobot) driver of the Harada Laboratory of Osaka University for the OnRobot RG grippers, with the description of the OnRobot Quick Changer.
 On ROS 2, the device holds a driver of its own for the RG2 and the RG6, behind the same service, topics, and action, as [ROS 2 Differences](#-ros-2-differences) describes.
 
+> [!WARNING]
+> **On ROS 2, this device has run against a simulated OnRobot Compute Box and in Gazebo only, and never on a real gripper.**
+
 ## 🔗 External Resources
 
 - OnRobot RG2: [https://onrobot.com/products/rg2](https://onrobot.com/products/rg2)
@@ -34,7 +37,7 @@ Then set the IP address of the OnRobot Compute Box:
 OPENROSDE_ONROBOT_COMPUTE_BOX_IP=<compute-box-ip>
 ```
 
-`docker/docker-compose-onrobot.yaml` passes it to the container, and `onrobot_rg_control_default_realworld.launch` reads it, or uses the factory address `192.168.1.1` when it is not set.
+`docker/docker-compose-onrobot.yaml` passes it to the container, and `onrobot_rg_control_default_realworld.launch`, or its `.launch.xml` on ROS 2, reads it, or uses the factory address `192.168.1.1` when it is not set.
 The `ip` argument of the launch file still overrides it for one launch.
 
 ## 🌐 Network Configuration
@@ -63,6 +66,12 @@ The driver publishes the status of the gripper on `/OnRobotRGInput` and serves t
 ```shell
 rosservice call /onrobot_rg/set_command "command: 'o'"
 ros2 service call /onrobot_rg/set_command openrosde_onrobot_msgs/srv/SetCommand "{command: 'o'}"
+```
+
+On ROS 2, the driver also serves `/onrobot_rg/stop`, which stops the fingers where they are, also during a command:
+
+```shell
+ros2 service call /onrobot_rg/stop std_srvs/srv/Trigger
 ```
 
 > [!IMPORTANT]
@@ -102,7 +111,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_gripper_action.launch
 
 A goal with a position of `0.05` or more opens the gripper, and a smaller one closes it.
 On ROS 1, the node answers on the `result` and `status` topics of the action, as a client that sends one goal at a time expects, rather than running a full `actionlib` server.
-On ROS 2, it is a full action server, and a goal ends when the gripper has stopped.
+On ROS 2, it is a full action server: a goal ends when the gripper has stopped, and a cancel stops the fingers where they are.
 
 ## 🦴 Joint States
 
@@ -155,18 +164,18 @@ These change:
 | Answer of the service          | After one second, with no result                            | When the gripper has stopped, with whether it took the command and where it stopped   |
 | Type of `/OnRobotRGInput`      | `onrobot_rg_control/OnRobotRGInput`, with `gWDF` and `gSTA` | `openrosde_onrobot_msgs/msg/GripperStatus`, with `width`, `busy`, and `grip_detected` |
 | Topic `/OnRobotRGOutput`       | Command registers of the gripper                            | None, since the service holds every command                                           |
+| Stop during a command          | None                                                        | `/onrobot_rg/stop`, and a cancel of the action                                        |
 | Controller in Gazebo           | `/onrobot_<gripper>/joint_position_controller`              | `onrobot_<gripper>_trajectory_controller`, in the controller manager of the robot     |
 | Commands `i` and `d` in Gazebo | Widen and narrow the gripper                                | No effect, since the simulation has no grip force                                     |
 | `dummy:=true`                  | A status of zeros                                           | A gripper that reaches every width at once                                            |
 
 The driver of ROS 2 refuses a command while a safety switch of the gripper holds it, and says so.
-It has run against a simulated OnRobot Compute Box, and not on a real gripper yet.
 
 OnRobot publishes a ROS 2 driver at [https://github.com/OnRobot/onrobot-ros2](https://github.com/OnRobot/onrobot-ros2), which this device does not use, since it needs a closed library that exists for Ubuntu 24.04 on AMD64 alone.
 
 ## 🩹 Submodule Patches
 
-`0001-fix-duplicate-world.patch` and `0002-fix-duplicate-world-rg6.patch` in `patches/ros1/onrobot_catkin_ws/src/onrobot/` comment out the `world` link of `onrobot_rg2.xacro` and of `onrobot_rg6.xacro` and its joint, which would duplicate the `world` link of the robot that carries the gripper.
+`0001-fix-duplicate-world.patch` and `0002-fix-rg6-world.patch` in `patches/ros1/onrobot_catkin_ws/src/onrobot/` comment out the `world` link of `onrobot_rg2.xacro` and of `onrobot_rg6.xacro` and its joint, which would duplicate the `world` link of the robot that carries the gripper.
 `bash ./scripts/update-git-submodules.bash` of OpenRoSDE applies them to the `onrobot` submodule of this device.
 The packages of ROS 2 install the meshes and the descriptions of the same submodule, so run it on both.
 
