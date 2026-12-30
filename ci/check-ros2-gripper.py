@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
-"""Check the nodes of the OnRobot RG gripper on ROS 2 against a fake OnRobot Compute Box, on the loopback alone, with no launch file and no gripper.
+"""Check the nodes of the OnRobot RG gripper on ROS 2 against a simulated OnRobot Compute Box, on the loopback alone, with no launch file and no gripper.
 
-The fake Compute Box answers over Modbus TCP as the real one, moves its fingers at a steady speed, and may hold an object between them.
+The simulated Compute Box answers over Modbus TCP as the real one, moves its fingers at a steady speed, and may hold an object between them.
 The script starts the driver, the gripper action, the joystick button, and the joint states of the package on topics and services under '/openrosde_onrobot_check', which no robot reads, then checks:
 - that the driver sends nothing at start, and that the service opens, closes, and sets a width, and answers once the gripper has stopped,
 - that it tells an object between the fingers, a command that it does not know, and a safety switch that stopped the gripper,
@@ -34,7 +34,7 @@ PREFIX = "/openrosde_onrobot_check"
 PORT = 15502
 
 
-class FakeComputeBox(ModbusSparseDataBlock):
+class SimulatedComputeBox(ModbusSparseDataBlock):
     """Registers of an OnRobot Compute Box with an RG2, whose fingers close and open at 1500 tenths of a millimeter per second."""
 
     SPEED = 1500.0
@@ -178,7 +178,7 @@ class GripperCheck:
 
 
 def main():
-    compute_box = FakeComputeBox()
+    compute_box = SimulatedComputeBox()
     context = ModbusServerContext(slaves={65: ModbusSlaveContext(hr=compute_box), 63: ModbusSlaveContext(hr=PowerRegister(compute_box))}, single=False)
     threading.Thread(target=StartTcpServer, kwargs={"context": context, "address": ("127.0.0.1", PORT)}, daemon=True).start()
 

@@ -160,7 +160,7 @@ These change:
 | `dummy:=true`                  | A status of zeros                                           | A gripper that reaches every width at once                                            |
 
 The driver of ROS 2 refuses a command while a safety switch of the gripper holds it, and says so.
-It has run against a fake OnRobot Compute Box, and not on a real gripper yet.
+It has run against a simulated OnRobot Compute Box, and not on a real gripper yet.
 
 OnRobot publishes a ROS 2 driver at [https://github.com/OnRobot/onrobot-ros2](https://github.com/OnRobot/onrobot-ros2), which this device does not use, since it needs a closed library that exists for Ubuntu 24.04 on AMD64 alone.
 

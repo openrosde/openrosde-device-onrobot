@@ -64,7 +64,7 @@ A setup usually activates the device in its template and starts its launch files
 | `ros2/onrobot_colcon_ws/`                   | colcon workspace with the packages of the same names for ROS 2, `openrosde_onrobot_msgs`, and `onrobot_rg_description`, which installs the meshes of the submodule `onrobot`.                                                           |
 | `patches/`                                  | Patches of the `onrobot` submodule that comment out the `world` link of the RG2 and the RG6 descriptions and its joint.                                                                                                                 |
 | `ci/check-in-container.bash`                | Check of the device, which the CI runs in the container of a setup with no network.                                                                                                                                                     |
-| `ci/`                                       | The other files of the check on ROS 2: the fake OnRobot Compute Box, and the grippers in Gazebo.                                                                                                                                        |
+| `ci/`                                       | The other files of the check on ROS 2: the simulated OnRobot Compute Box, and the grippers in Gazebo.                                                                                                                                   |
 | `docs/onrobot.md`                           | Documentation of the device.                                                                                                                                                                                                            |
 | `.github/workflows/test-with-openrosde.yml` | Workflow that tests this device with the core of OpenRoSDE, as [Continuous Integration](#-continuous-integration) describes.                                                                                                            |
 | `.gitmodules`                               | Git submodules of the Catkin workspace, which `bash ./scripts/update-git-submodules.bash` of the core clones.                                                                                                                           |
@@ -98,7 +98,7 @@ It calls the reusable workflow `extension.yml` of the core, `openrosde/openrosde
 
 `ci/check-in-container.bash` checks the quick changer with `xacro` and `check_urdf` on both.
 On ROS 1, it resolves every launch file with `roslaunch --files` and `--dump-params`, which start no node, and compiles the Python nodes.
-On ROS 2, it runs the nodes against a fake OnRobot Compute Box, then opens and closes an RG2 and an RG6 in Gazebo.
+On ROS 2, it runs the nodes against a simulated OnRobot Compute Box, then opens and closes an RG2 and an RG6 in Gazebo.
 
 ## 🔗 External Resources
 

@@ -3,7 +3,7 @@
 # This script checks the OnRobot device inside the container of a setup that activates it, as part of the CI of OpenRoSDE.
 # 'ci/run-extension-checks.bash' of OpenRoSDE runs it once the workspaces of the setup are built and sourced, in a container without any network.
 # On ROS 1, it resolves every launch file of 'openrosde_onrobot_launch' with 'roslaunch --files' and '--dump-params', which start no node, and compiles its Python nodes.
-# On ROS 2, it resolves every launch file with 'ros2 launch --print', which starts no node either, then runs the nodes against a fake OnRobot Compute Box with 'ci/check-ros2-gripper.py', and moves an OnRobot RG2 and an OnRobot RG6 in Gazebo with 'ci/check-ros2-gazebo.py'.
+# On ROS 2, it resolves every launch file with 'ros2 launch --print', which starts no node either, then runs the nodes against a simulated OnRobot Compute Box with 'ci/check-ros2-gripper.py', and moves an OnRobot RG2 and an OnRobot RG6 in Gazebo with 'ci/check-ros2-gazebo.py'.
 # On both, it renders the OnRobot Quick Changer with 'xacro', then checks it with 'check_urdf' and its links, joints, and origins.
 #
 # Usage: bash ./ci/check-in-container.bash <robot-setup>
@@ -110,7 +110,7 @@ function openrosde-onrobot-check-ros2 () {
   done
 
   if ! timeout 120 python3 "${OPENROSDE_ONROBOT_CI_DIR}/check-ros2-gripper.py"; then
-    openrosde-onrobot-fail-check "The nodes of the gripper fail against the fake OnRobot Compute Box."
+    openrosde-onrobot-fail-check "The nodes of the gripper fail against the simulated OnRobot Compute Box."
   fi
   openrosde-onrobot-check-gazebo rg2
   openrosde-onrobot-check-gazebo rg6
