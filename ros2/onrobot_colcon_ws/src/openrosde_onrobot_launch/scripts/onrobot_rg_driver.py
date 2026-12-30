@@ -333,12 +333,14 @@ class OnrobotRgDriver(Node):
         if status.safety_circuit_1_triggered or status.safety_circuit_2_triggered:
             return False, "A safety switch of the gripper stopped it: clear the fingers, then call '/onrobot_rg/restart_power'."
         if command.strip().lower() in ("i", "d") and self.target_width is None and status.grip_detected:
-            return False, "Nothing tells to which width the gripper squeezes its object after a stop or a new start of the driver, so send 'c' or 'o' first."
+            return False, "Nothing tells to which width the gripper squeezes its object after a stop, a command without a confirmation, or a new start of the driver, so send 'c' or 'o' first."
         with self.stop_lock:
             if self.stop_count != stop_count:
                 return False, "A stop came before the command."
             is_taken = self.backend.move(*target)
         if not is_taken:
+            # The gripper may hold the width of this command or of the one before.
+            self.target_width = None
             return False, "The gripper did not confirm the command, so it may move or not."
         self.target_width, self.force = target
         status = self._wait_until_still(MOTION_START_TIME)

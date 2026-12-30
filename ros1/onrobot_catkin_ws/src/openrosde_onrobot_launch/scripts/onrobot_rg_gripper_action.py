@@ -51,7 +51,10 @@ class OnrobotRgGripperAction(object):
         success = False
         try:
             response = self.gripper_service(command)
-            success = bool(response.success)
+            # The service of the real gripper fills neither field of its answer, so only an answer with a message says that it failed.
+            success = bool(response.success) or not response.message
+            if not success:
+                rospy.logwarn("Gripper service %s refused the command: %s", self.gripper_service_name, response.message)
         except rospy.ServiceException as error:
             rospy.logwarn("Failed to call gripper service %s: %s", self.gripper_service_name, error)
 

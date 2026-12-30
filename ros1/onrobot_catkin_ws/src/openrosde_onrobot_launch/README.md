@@ -56,7 +56,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_joint_states.launch
 ```
 
 `onrobot_rg_joint_states.py` turns the width of `/OnRobotRGInput` into the angles of the six finger joints and publishes them on `/joint_states`, so that `robot_state_publisher` moves the fingers in RViz.
-Without a status, it publishes zero positions for the finger joints that no other node publishes, and it ignores its own messages by its node name.
+Without a status, it publishes the angles of the last width for the finger joints that no other node publishes, or zero positions until a first status arrives, and it ignores its own messages by its node name.
 `prefix` matches the prefix given to the gripper macro of `onrobot_rg_description`, and `gripper` sets the width range and the `finger_joint` limits of the RG2 or the RG6.
 
 ## Joystick Button

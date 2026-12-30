@@ -3,8 +3,9 @@
 """Publish the joint states of the fingers of an OnRobot RG gripper on /joint_states.
 
 While the status of the gripper arrives on /OnRobotRGInput, the node turns its width into the angles
-of the six finger joints. Otherwise it publishes zero positions for the joints that no other node
-publishes, so that robot_state_publisher can still compute the frame of every link of the gripper.
+of the six finger joints. Otherwise it publishes the angles of the last width, or zero positions until
+a first status arrives, for the joints that no other node publishes, so that robot_state_publisher can
+still compute the frame of every link of the gripper.
 It never overrides the joint states of another publisher.
 """
 
@@ -47,7 +48,7 @@ class OnrobotRgJointStates(Node):
         self.joints = {prefix + name: multiplier for name, multiplier in FINGER_JOINTS.items()}
         self.last_seen_times = dict.fromkeys(self.joints, float("-inf"))
         self.status_time = float("-inf")
-        self.width = 0.0
+        self.width = None
         # Remember the stamps of the messages of this node, which it receives back on '/joint_states'.
         self.own_stamps = collections.deque(maxlen=200)
 
@@ -69,12 +70,12 @@ class OnrobotRgJointStates(Node):
 
     def _publish_joint_states(self):
         now = time.monotonic()
-        if now - self.status_time <= self.status_timeout:
+        angle = 0.0
+        if self.width is not None:
             ratio = max(0.0, min(1.0, self.width / self.limits["max_width"]))
             angle = self.limits["closed_angle"] + ratio * (self.limits["open_angle"] - self.limits["closed_angle"])
-            positions = {name: multiplier * angle for name, multiplier in self.joints.items()}
-        else:
-            positions = {name: 0.0 for name in self.joints if now - self.last_seen_times[name] > self.timeout}
+        has_status = now - self.status_time <= self.status_timeout
+        positions = {name: multiplier * angle for name, multiplier in self.joints.items() if has_status or now - self.last_seen_times[name] > self.timeout}
         if not positions:
             return
 

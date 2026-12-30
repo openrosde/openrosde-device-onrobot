@@ -6,10 +6,12 @@ The simulated Compute Box answers over Modbus TCP as the real one, moves its fin
 The script starts the driver, the gripper action, the joystick button, and the joint states of the package on topics and services under '/openrosde_onrobot_check', which no robot reads, then checks:
 - that the driver sends nothing at start, and that the service opens, closes, and sets a width, and answers once the gripper has stopped,
 - that it tells an object between the fingers, a command that it does not know, and a safety switch that stopped the gripper,
+- that it refuses to change the force on an object after a command that the Compute Box did not confirm,
 - that the action and the button drive the same gripper, the button from the real state of the gripper,
 - that the stop of the driver and a cancel of the action stop the fingers during a command, also when the cancel comes right after the goal, and that a stop covers the commands that wait,
+- that a goal sent right after a cancel still moves the fingers,
 - that a goal whose position is not a number moves nothing, and that a goal ends when the driver dies during it,
-- and that the angles of the finger joints follow the width.
+- and that the angles of the finger joints follow the width, and stay while no status arrives.
 
 Usage: check-ros2-gripper.py
 """
@@ -46,8 +48,12 @@ class SimulatedComputeBox(ModbusSparseDataBlock):
 
     SPEED = 1500.0
 
+    # Seconds that a late answer takes, more than the driver waits for one.
+    LATE_ANSWER_TIME = 1.5
+
     def __init__(self):
         self.commands = []
+        self.late_answer = None
         self.width = 800.0
         self.target = 800.0
         self.object_width = 0
@@ -63,7 +69,14 @@ class SimulatedComputeBox(ModbusSparseDataBlock):
             self.width = max(target, self.width - step) if target < self.width else min(target, self.width + step)
         return self.width != target and not self.is_stopped_by_safety
 
+    def delay_answer(self, kind):
+        """Answer too late for the driver, once, when the check asked for it."""
+        if self.late_answer == kind:
+            self.late_answer = None
+            time.sleep(self.LATE_ANSWER_TIME)
+
     def getValues(self, address, count=1):
+        self.delay_answer("status")
         # The server of pymodbus adds one to every address.
         registers = [0] * 400
         is_busy = self.update()
@@ -81,6 +94,7 @@ class SimulatedComputeBox(ModbusSparseDataBlock):
             self.target = float(values[1])
         elif address == 3 and list(values) == [8]:
             self.target = self.width
+        self.delay_answer("command")
 
 
 class PowerRegister(ModbusSparseDataBlock):
@@ -149,7 +163,10 @@ class GripperCheck:
         expected = 0.785398 + 0.5 * (-0.558505 - 0.785398)
         if not self.wait(lambda: abs(self.joint_state.position[0] - expected) < 0.01, 5.0) or list(self.joint_state.name)[1] != "check_right_outer_knuckle_joint" or abs(self.joint_state.position[1] + expected) > 0.01:
             return "the finger joints are %s in place of %.3f" % (self.joint_state, expected)
-        print("The finger joints followed the width.")
+        self.compute_box.late_answer = "status"
+        if self.wait(lambda: abs(self.joint_state.position[0] - expected) > 0.01, 3.0):
+            return "the finger joints jumped to %s while no status arrived" % self.joint_state
+        print("The finger joints followed the width, and stayed while no status arrived.")
 
         count = len(self.compute_box.commands)
         success, message = self.command("open")
@@ -162,6 +179,20 @@ class GripperCheck:
             return "closing on an object answered '%s'" % message
         if not self.press(1100):
             return "the button did not open a gripper that the service had closed on an object"
+        self.compute_box.late_answer = "command"
+        success, message = self.command("c")
+        if success or "did not confirm" not in message:
+            return "a command without a confirmation answered '%s'" % message
+        self.status = None
+        if not self.wait(lambda: self.status is not None and self.status.grip_detected, 10.0):
+            return "the gripper did not close on an object after a command without a confirmation: %s" % self.status
+        success, message = self.command("i")
+        if success or self.compute_box.commands[-1] != (0, [400, 0, 16]):
+            return "the command 'i' on an object, after a command without a confirmation, answered '%s' with the registers %s" % (message, self.compute_box.commands[-1:])
+        success, message = self.command("o")
+        if not success or round(self.compute_box.width) != 1100:
+            return "opening after a command without a confirmation answered '%s' with the fingers at %d" % (message, self.compute_box.width)
+        print("The driver refused to change the force on an object after a command without a confirmation.")
         self.compute_box.object_width = 0
         if not self.press(0) or not self.press(1100):
             return "the button did not close, then open the gripper"
@@ -210,6 +241,16 @@ class GripperCheck:
         if not success or None in answers or any(result is None or result.status != GoalStatus.STATUS_CANCELED for result in results) or not 0 < self.compute_box.width < 1000:
             return "a cancel of two goals gave %s with the fingers at %d" % (results, self.compute_box.width)
         print("A stop and a cancel stopped the fingers during a command.")
+        for _ in range(3):
+            success, message = self.command("o")
+            goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal()))
+            self.wait(lambda: self.compute_box.width < 1000, 5.0)
+            goal_handle.cancel_goal_async()
+            next_goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal(command=GripperCommandMessage(position=0.1))))
+            result = self.result(next_goal_handle.get_result_async())
+            if not success or result is None or result.status != GoalStatus.STATUS_SUCCEEDED or round(self.compute_box.width) != 1100:
+                return "a goal right after a cancel gave %s with the fingers at %d" % (result, self.compute_box.width)
+        print("A goal right after a cancel moved the fingers.")
 
         count = len(self.compute_box.commands)
         goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal(command=GripperCommandMessage(position=float("nan")))))

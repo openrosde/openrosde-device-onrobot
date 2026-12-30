@@ -2,7 +2,7 @@
 
 # This script publishes the joint states of an OnRobot RG2 or RG6 gripper on '/joint_states'.
 # While the status of the gripper arrives on '/OnRobotRGInput', it turns the measured width into the angles of the finger joints.
-# Otherwise it publishes zero positions for the joints that no other node publishes,
+# Otherwise it publishes the angles of the last width, or zero positions until a first status arrives, for the joints that no other node publishes,
 # so that 'robot_state_publisher' can still compute the TF of every gripper link.
 # It never overrides the joint states of another publisher, and ignores its own messages by its node name.
 #
@@ -131,7 +131,7 @@ def main():
         rospy.logwarn('%s: OnRobotRGInput message not available; using fallback mode only', node_name)
 
     rospy.loginfo(
-        '%s: publishing fallback zeros for joints without real state for %.2fs: %s',
+        '%s: publishing the last angles, or zeros before any status, for joints without real state for %.2fs: %s',
         node_name,
         timeout_sec,
         gripper_joints,
@@ -140,20 +140,23 @@ def main():
     while not rospy.is_shutdown():
         now = rospy.Time.now()
 
+        # Keep the angles of the last width, and use zeros until a first status arrives.
+        finger_angle = 0.0 if last_width_tenth_mm is None else width_to_finger_angle(last_width_tenth_mm)
+        positions = [
+            finger_angle,          # finger_joint
+            -finger_angle,         # right_outer_knuckle_joint (mimic multiplier -1)
+            -finger_angle,         # left_inner_knuckle_joint (mimic multiplier -1)
+            -finger_angle,         # right_inner_knuckle_joint (mimic multiplier -1)
+            finger_angle,          # left_inner_finger_joint (mimic multiplier +1)
+            finger_angle,          # right_inner_finger_joint (mimic multiplier +1)
+        ]
+
         # Prefer live OnRobot status when available.
         if last_width_tenth_mm is not None and (now - last_status_time).to_sec() <= status_timeout_sec:
-            finger_angle = width_to_finger_angle(last_width_tenth_mm)
             msg = JointState()
             msg.header.stamp = now
             msg.name = gripper_joints
-            msg.position = [
-                finger_angle,          # finger_joint
-                -finger_angle,         # right_outer_knuckle_joint (mimic multiplier -1)
-                -finger_angle,         # left_inner_knuckle_joint (mimic multiplier -1)
-                -finger_angle,         # right_inner_knuckle_joint (mimic multiplier -1)
-                finger_angle,          # left_inner_finger_joint (mimic multiplier +1)
-                finger_angle,          # right_inner_finger_joint (mimic multiplier +1)
-            ]
+            msg.position = positions
             msg.velocity = []
             msg.effort = []
             pub.publish(msg)
@@ -173,7 +176,7 @@ def main():
         msg = JointState()
         msg.header.stamp = rospy.Time.now()
         msg.name = missing_joints
-        msg.position = [0.0] * len(missing_joints)
+        msg.position = [position for joint_name, position in zip(gripper_joints, positions) if joint_name in missing_joints]
         msg.velocity = []
         msg.effort = []
 

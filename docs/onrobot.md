@@ -122,7 +122,8 @@ The real gripper publishes no joint state, so its fingers stay still in RViz wit
 roslaunch openrosde_onrobot_launch onrobot_rg_joint_states.launch
 ```
 
-It turns the width of `/OnRobotRGInput` into the angles of the six finger joints on `/joint_states`, and publishes zero positions for the joints that no other node publishes while no status arrives.
+It turns the width of `/OnRobotRGInput` into the angles of the six finger joints on `/joint_states`, and keeps the angles of the last width for the joints that no other node publishes while no status arrives.
+Until a first status arrives, it publishes zero positions for these joints.
 Pass `prefix:=<prefix>` when the gripper macro got a prefix, and `gripper:=rg6` for an OnRobot RG6.
 
 ## 🕹️ Joystick Button

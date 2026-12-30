@@ -2,7 +2,7 @@
 
 # This script checks the OnRobot device inside the container of a setup that activates it, as part of the CI of OpenRoSDE.
 # 'ci/run-extension-checks.bash' of OpenRoSDE runs it once the workspaces of the setup are built and sourced, in a container without any network.
-# On ROS 1, it resolves every launch file of 'openrosde_onrobot_launch' with 'roslaunch --files' and '--dump-params', which start no node, and compiles its Python nodes.
+# On ROS 1, it resolves every launch file of 'openrosde_onrobot_launch' with 'roslaunch --files' and '--dump-params', which start no node, compiles its Python nodes, and checks what the gripper action makes of each answer of the gripper.
 # On ROS 2, it resolves every launch file with 'ros2 launch --print', which starts no node either, then runs the nodes against a simulated OnRobot Compute Box with 'ci/check-ros2-gripper.py', and moves an OnRobot RG2 and an OnRobot RG6 in Gazebo with 'ci/check-ros2-gazebo.py'.
 # On both, it renders the OnRobot Quick Changer with 'xacro', then checks it with 'check_urdf' and its links, joints, and origins.
 #
@@ -59,6 +59,36 @@ function openrosde-onrobot-check-ros1 () {
     fi
   done
   rm -rf "${OPENROSDE_ONROBOT_PYCACHE_DIR}"
+
+  # Check the result of the gripper action for each answer of the command service, whose fields the real gripper leaves empty, without any node.
+  if ! PYTHONDONTWRITEBYTECODE=1 python3 - "${OPENROSDE_ONROBOT_LAUNCH_DIR}/scripts/onrobot_rg_gripper_action.py" <<'EOF'
+import importlib.util
+import sys
+import rospy
+from control_msgs.msg import GripperCommandActionGoal
+from onrobot_rg_control.srv import SetCommandResponse
+rospy.rostime.set_rostime_initialized(True)
+spec = importlib.util.spec_from_file_location('onrobot_rg_gripper_action', sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+class Publisher(object):
+    def publish(self, message):
+        self.message = message
+
+for answer, is_reached in ((SetCommandResponse(success=None, message=None), True), (SetCommandResponse(success=True, message='Published.'), True), (SetCommandResponse(success=False, message='Unsupported.'), False)):
+    action = module.OnrobotRgGripperAction.__new__(module.OnrobotRgGripperAction)
+    action.gripper_service_name = '/onrobot_rg/set_command'
+    action.gripper_open_command, action.gripper_close_command, action.open_position_threshold = 'o', 'c', 0.05
+    action.gripper_service = lambda command: answer
+    action.result_publisher, action.status_publisher = Publisher(), Publisher()
+    action._handle_goal(GripperCommandActionGoal())
+    if action.result_publisher.message.result.reached_goal != is_reached:
+        sys.exit("The action answers %s to the answer '%s' of the gripper." % (not is_reached, answer))
+EOF
+  then
+    openrosde-onrobot-fail-check "The gripper action does not follow the answers of the gripper."
+  fi
 }
 
 # Start the given gripper alone in Gazebo in a process group of its own, move it, stop every node of the launch file by stopping the group, and print the end of its log when the check failed.
