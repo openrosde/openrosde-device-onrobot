@@ -22,7 +22,7 @@ It is an extension that OpenRoSDE finds by name once it is cloned into `extensio
 
 ## 🚀 Quick Start
 
-1. Clone the device into `extensions/` of OpenRoSDE, then fetch its submodules and apply its patch:
+1. Clone the device into `extensions/` of OpenRoSDE, then fetch its submodules and apply its patches:
 
     ```shell
     git clone https://github.com/openrosde/openrosde-device-onrobot.git extensions/openrosde-device-onrobot
@@ -61,7 +61,7 @@ A setup usually activates the device in its template and starts its launch files
 | `docker/onrobot-ros2-devel/Dockerfile`      | The same layer on ROS 2, `onrobot-ros2-devel`: `ros2_control` in Gazebo, and `pymodbus`.                                                                                                                                                |
 | `docker/docker-compose-onrobot.yaml`        | Docker Compose overlay, which passes `OPENROSDE_ONROBOT_COMPUTE_BOX_IP` to the container.                                                                                                                                               |
 | `ros1/onrobot_catkin_ws/`                   | Catkin workspace with `openrosde_onrobot_launch`, `openrosde_onrobot_description` (the OnRobot Quick Changer), and the Git submodules `onrobot` and `roboticsgroup_upatras_gazebo_plugins` (mimic joints of the RG grippers in Gazebo). |
-| `ros2/onrobot_colcon_ws/`                   | colcon workspace with the packages of the same names for ROS 2, `openrosde_onrobot_msgs`, and `onrobot_rg_description`, which installs the meshes of the submodule `onrobot`.                                                           |
+| `ros2/onrobot_colcon_ws/`                   | Colcon workspace with the packages of the same names for ROS 2, `openrosde_onrobot_msgs`, and `onrobot_rg_description`, which installs the meshes of the submodule `onrobot`.                                                           |
 | `patches/`                                  | Patches of the `onrobot` submodule that comment out the `world` link of the RG2 and the RG6 descriptions and its joint.                                                                                                                 |
 | `ci/check-in-container.bash`                | Check of the device, which the CI runs in the container of a setup with no network.                                                                                                                                                     |
 | `ci/`                                       | The other files of the check on ROS 2: the simulated OnRobot Compute Box, and the grippers in Gazebo.                                                                                                                                   |
@@ -75,14 +75,18 @@ The layout is the one of the core, which the [Extensions](https://github.com/ope
 
 ## 📖 Documentation
 
-| Document                                                                                              | Description                                                                                     |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [OnRobot Grippers](docs/onrobot.md)                                                                   | Hardware, configuration, network, launch files, gripper action, joint states, and quick changer |
-| [`openrosde_onrobot_launch`](ros1/onrobot_catkin_ws/src/openrosde_onrobot_launch/README.md)           | Launch files and parameters of the nodes                                                        |
-| [`openrosde_onrobot_description`](ros1/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md) | Macro of the OnRobot Quick Changer and its parameters                                           |
-| [`openrosde_onrobot_launch` on ROS 2](ros2/onrobot_colcon_ws/src/openrosde_onrobot_launch/README.md)  | The same launch files on ROS 2, and the names that change                                       |
-| [Basic Usage](https://github.com/openrosde/openrosde/blob/dev/docs/basic-usage.md)                    | Full setup guide of the core of OpenRoSDE                                                       |
-| [Extensions](https://github.com/openrosde/openrosde/blob/dev/docs/extensions.md)                      | How OpenRoSDE finds the files of a cloned extension and tests it                                |
+| Document                                                                                                       | Description                                                                                     |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [OnRobot Grippers](docs/onrobot.md)                                                                            | Hardware, configuration, network, launch files, gripper action, joint states, and quick changer |
+| [`openrosde_onrobot_launch`](ros1/onrobot_catkin_ws/src/openrosde_onrobot_launch/README.md)                    | Launch files and parameters of the nodes                                                        |
+| [`openrosde_onrobot_description`](ros1/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md)          | Macro of the OnRobot Quick Changer and its parameters                                           |
+| [`openrosde_onrobot_launch` on ROS 2](ros2/onrobot_colcon_ws/src/openrosde_onrobot_launch/README.md)           | The same launch files on ROS 2, and the names that change                                       |
+| [`openrosde_onrobot_description` on ROS 2](ros2/onrobot_colcon_ws/src/openrosde_onrobot_description/README.md) | The description of the quick changer on ROS 2                                                   |
+| [`onrobot_rg_description`](ros2/onrobot_colcon_ws/src/onrobot_rg_description/README.md)                        | The descriptions of the RG2 and the RG6 on ROS 2                                                |
+| [`openrosde_onrobot_msgs`](ros2/onrobot_colcon_ws/src/openrosde_onrobot_msgs/README.md)                        | The messages of the grippers on ROS 2                                                           |
+| [Basic Usage](https://github.com/openrosde/openrosde/blob/dev/docs/basic-usage.md)                             | Full setup guide of the core of OpenRoSDE                                                       |
+| [Extensions](https://github.com/openrosde/openrosde/blob/dev/docs/extensions.md)                               | How OpenRoSDE finds the files of a cloned extension and tests it                                |
+| [ROS 2](https://github.com/openrosde/openrosde/blob/dev/docs/ros2.md)                                          | How OpenRoSDE runs a platform on ROS 2 beside those on ROS 1                                    |
 
 ## 🧪 Continuous Integration
 
@@ -128,7 +132,7 @@ Its maintainers, authors, and contributors are listed in the README of the core:
 
 ## 🕰️ History
 
-The patch of the `onrobot` submodule, the description of the quick changer, the two control launch files, and the three gripper scripts of this device come from the SDE, the predecessor of OpenRoSDE archived at [https://gitlab.com/coarobo/SDE](https://gitlab.com/coarobo/SDE), at commit [`041d164`](https://gitlab.com/coarobo/SDE/-/commit/041d164201db41ac35db5efd7889e6424a84deca) of `dev`, where their earlier history lives.
+The patches of the `onrobot` submodule, the description of the quick changer, the two control launch files, and the three gripper scripts of this device come from the SDE, the predecessor of OpenRoSDE archived at [https://gitlab.com/coarobo/SDE](https://gitlab.com/coarobo/SDE), at commit [`041d164`](https://gitlab.com/coarobo/SDE/-/commit/041d164201db41ac35db5efd7889e6424a84deca) of `dev`, where their earlier history lives.
 They were imported without their history, then moved into the Catkin workspace of this device and renamed after what they do rather than after a robot.
 
 ## ⚖️ License
