@@ -5,7 +5,8 @@
 It opens and closes the gripper and sets a width through the service of the real one, then checks after each command:
 - that the service answers once the fingers have stopped,
 - that the status holds the width of the command,
-- and that the fingers are symmetric, and farther apart the larger the width is.
+- that the fingers are symmetric, and farther apart the larger the width is,
+- and that a stop during a command leaves the fingers between the two widths.
 
 Usage: check-ros2-gazebo.py <gripper> [timeout]
 
@@ -21,6 +22,7 @@ import rclpy
 from openrosde_onrobot_msgs.msg import GripperStatus
 from openrosde_onrobot_msgs.srv import SetCommand
 from sensor_msgs.msg import JointState
+from std_srvs.srv import Trigger
 
 MAX_WIDTHS = {"rg2": 1100, "rg6": 1600}
 
@@ -43,6 +45,7 @@ class GazeboCheck:
         self.node.create_subscription(GripperStatus, "/OnRobotRGInput", lambda message: setattr(self, "status", message), 10)
         self.node.create_subscription(JointState, "/joint_states", lambda message: self.positions.update(zip(message.name, message.position)), 10)
         self.command_client = self.node.create_client(SetCommand, "/onrobot_rg/set_command")
+        self.stop_client = self.node.create_client(Trigger, "/onrobot_rg/stop")
 
     def wait(self, condition, seconds):
         end = time.monotonic() + seconds
@@ -72,7 +75,17 @@ class GazeboCheck:
                     return "the joint '%s' is at %.3f while 'finger_joint' is at %.3f" % (name, self.positions[name], angles[width])
         if not angles[self.max_width] < angles[self.max_width // 2] < angles[0]:
             return "the angles of the widths are %s" % angles
-        print("The gripper closed, opened, and stopped halfway in Gazebo, with every finger joint in step.")
+
+        # The last command closed the gripper, so open it and stop it on the way.
+        future = self.command_client.call_async(SetCommand.Request(command="o"))
+        self.wait(lambda: self.status.width > self.max_width // 4, 5.0)
+        stop = self.stop_client.call_async(Trigger.Request())
+        if not self.wait(lambda: future.done() and stop.done(), 20.0) or not stop.result().success or future.result().success:
+            return "a stop during a command answered %s, and the command %s" % (stop.result(), future.result())
+        self.wait(lambda: False, 0.5)
+        if not self.max_width // 4 < self.status.width < self.max_width * 0.9 or self.status.busy:
+            return "a stop during a command left the status %s" % self.status
+        print("The gripper closed, opened, and stopped halfway in Gazebo, with every finger joint in step, and stopped during a command.")
         return None
 
 

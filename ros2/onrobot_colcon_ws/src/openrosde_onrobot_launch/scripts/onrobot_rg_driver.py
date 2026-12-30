@@ -8,8 +8,9 @@ The parameter backend selects what moves the fingers:
 - gazebo: the finger joint of a gripper in Gazebo, through a trajectory controller of ros2_control.
 
 The node publishes openrosde_onrobot_msgs/msg/GripperStatus on /OnRobotRGInput, and serves
-/onrobot_rg/set_command, whose answer comes once the gripper has stopped. It sends no command
-of its own, apart from the parameter initial_command, which is empty by default.
+/onrobot_rg/set_command, whose answer comes once the gripper has stopped, and /onrobot_rg/stop,
+which stops the fingers during a command. It sends no command of its own, apart from the
+parameter initial_command, which is empty by default.
 
 The registers of the OnRobot Compute Box and the meaning of the commands follow the packages
 onrobot_rg_control and onrobot_rg_modbus_tcp of the Harada Laboratory of Osaka University,
@@ -52,6 +53,9 @@ class ComputeBoxBackend:
     STATUS_COUNT = 18
     # Move to a width that takes the offset of the fingertips into account.
     GRIP_WITH_OFFSET = 16
+    # Stop the fingers where they are, with the third register of the commands alone.
+    CONTROL_ADDRESS = 2
+    STOP = 8
     # Device of the Compute Box itself, whose register 0 restarts the power of the grippers when it holds 2.
     POWER_DEVICE = 63
     RECONNECTION_PERIOD = 2.0
@@ -115,6 +119,9 @@ class ComputeBoxBackend:
     def move(self, width, force):
         return self._request(lambda client: client.write_registers(self.COMMAND_ADDRESS, [force, width, self.GRIP_WITH_OFFSET], slave=self.changer_address)) is not None
 
+    def stop(self):
+        return self._request(lambda client: client.write_registers(self.CONTROL_ADDRESS, [self.STOP], slave=self.changer_address)) is not None
+
     def restart_power(self):
         return self._request(lambda client: client.write_registers(0, [2], slave=self.POWER_DEVICE)) is not None
 
@@ -130,6 +137,9 @@ class SimulatedBackend:
 
     def move(self, width, force):
         self.width = width
+        return True
+
+    def stop(self):
         return True
 
     def restart_power(self):
@@ -180,12 +190,21 @@ class GazeboBackend:
     def move(self, width, force):
         if self.position is None or self.publisher.get_subscription_count() == 0:
             return False
-        self.target = self.closed_angle + width / self.max_width * (self.open_angle - self.closed_angle)
+        self._send(self.closed_angle + width / self.max_width * (self.open_angle - self.closed_angle))
+        return True
+
+    def stop(self):
+        if self.position is None:
+            return False
+        self._send(self.position)
+        return True
+
+    def _send(self, target):
+        self.target = target
         duration = max(0.1, abs(self.target - self.position) / self.SPEED)
         self.end_time = time.monotonic() + duration
         point = JointTrajectoryPoint(positions=[self.target], time_from_start=Duration(seconds=duration).to_msg())
         self.publisher.publish(JointTrajectory(joint_names=[self.joint_name], points=[point]))
-        return True
 
     def restart_power(self):
         return True
@@ -216,6 +235,8 @@ class OnrobotRgDriver(Node):
         self.status = None
         self.status_count = 0
         self.status_condition = threading.Condition()
+        self.stop_count = 0
+        self.stop_lock = threading.Lock()
 
         # The service waits for the status of the gripper, so the two run side by side.
         command_group = MutuallyExclusiveCallbackGroup()
@@ -223,6 +244,8 @@ class OnrobotRgDriver(Node):
         self.status_timer = self.create_timer(1.0 / publish_rate, self._update_status, callback_group=MutuallyExclusiveCallbackGroup())
         self.command_service = self.create_service(SetCommand, service_name, self._handle_set_command, callback_group=command_group)
         self.restart_service = self.create_service(Trigger, "/onrobot_rg/restart_power", self._handle_restart_power, callback_group=command_group)
+        # A stop never waits for the end of a command.
+        self.stop_service = self.create_service(Trigger, "/onrobot_rg/stop", self._handle_stop, callback_group=MutuallyExclusiveCallbackGroup())
         if self.initial_command:
             self.initial_timer = self.create_timer(1.0, self._send_initial_command, callback_group=command_group)
 
@@ -274,6 +297,7 @@ class OnrobotRgDriver(Node):
 
     def _set_command(self, command):
         """Send a command to the gripper, wait until it stops, and return whether it did, with a message."""
+        stop_count = self.stop_count
         status = self._wait_until_still(0.0)
         if status is None:
             return False, "The gripper gives no status, or does not stop."
@@ -282,7 +306,11 @@ class OnrobotRgDriver(Node):
             return False, "The command '%s' is not 'o', 'c', 'i', 'd', or a width in 1/10 millimeters." % command
         if status.safety_circuit_1_triggered or status.safety_circuit_2_triggered:
             return False, "A safety switch of the gripper stopped it: clear the fingers, then call '/onrobot_rg/restart_power'."
-        if not self.backend.move(*target):
+        with self.stop_lock:
+            if self.stop_count != stop_count:
+                return False, "A stop came before the command."
+            is_taken = self.backend.move(*target)
+        if not is_taken:
             return False, "The gripper did not take the command."
         self.target_width, self.force = target
         status = self._wait_until_still(MOTION_START_TIME)
@@ -290,6 +318,9 @@ class OnrobotRgDriver(Node):
             return False, "The gripper took the command, then gave no status, or did not stop."
         if status.safety_circuit_1_triggered or status.safety_circuit_2_triggered:
             return False, "A safety switch of the gripper stopped it during the motion."
+        if self.stop_count != stop_count:
+            self.target_width = None
+            return False, "The gripper was stopped at a width of %.1f mm." % (status.width / 10.0)
         return True, "The gripper stopped at a width of %.1f mm%s." % (status.width / 10.0, ", on an object" if status.grip_detected else "")
 
     def _handle_set_command(self, request, response):
@@ -300,6 +331,14 @@ class OnrobotRgDriver(Node):
     def _handle_restart_power(self, request, response):
         response.success = self.backend.restart_power()
         response.message = "The power of the grippers restarts." if response.success else "The OnRobot Compute Box does not answer."
+        return response
+
+    def _handle_stop(self, request, response):
+        with self.stop_lock:
+            self.stop_count += 1
+            response.success = self.backend.stop()
+        response.message = "The gripper stops." if response.success else "The gripper did not take the stop."
+        self.get_logger().info(response.message)
         return response
 
     def _send_initial_command(self):

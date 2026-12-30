@@ -97,6 +97,28 @@ function openrosde-onrobot-check-ros2 () {
     fi
   done
 
+  # Check the address of the Compute Box that the launch file of the real gripper takes when the variable is not set, empty, or set, which starts no node.
+  if ! python3 - "${OPENROSDE_ONROBOT_LAUNCH_DIR}/launch/onrobot_rg_control_default_realworld.launch.xml" <<'EOF'
+import os
+import sys
+from launch import LaunchContext
+from launch.actions import DeclareLaunchArgument, SetLaunchConfiguration
+from launch.launch_description_sources import AnyLaunchDescriptionSource
+for value, address in ((None, '192.168.1.1'), ('', '192.168.1.1'), ('192.0.2.7', '192.0.2.7')):
+    os.environ.pop('OPENROSDE_ONROBOT_COMPUTE_BOX_IP', None)
+    if value is not None:
+        os.environ['OPENROSDE_ONROBOT_COMPUTE_BOX_IP'] = value
+    context = LaunchContext()
+    for entity in AnyLaunchDescriptionSource(sys.argv[1]).get_launch_description(context).entities:
+        if isinstance(entity, (DeclareLaunchArgument, SetLaunchConfiguration)):
+            entity.visit(context)
+    if context.launch_configurations['ip'] != address:
+        sys.exit("The address is '%s' rather than '%s'." % (context.launch_configurations['ip'], address))
+EOF
+  then
+    openrosde-onrobot-fail-check "The launch file of the real gripper does not find the address of its Compute Box."
+  fi
+
   # Refuse to start any node while a network interface other than the loopback is up, whose flags carry 'IFF_UP' (0x1), so that no command reaches a real gripper.
   for OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR in /sys/class/net/*; do
     OPENROSDE_ONROBOT_NETWORK_INTERFACE="$(basename "${OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR}")"

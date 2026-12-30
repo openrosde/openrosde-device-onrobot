@@ -5,15 +5,19 @@
 Any client of that action, such as a teleoperation application, opens and closes an OnRobot RG2
 or RG6 with it. The position of a goal becomes an open or a close command, which the node sends to
 the command service of onrobot_rg_driver.py (/onrobot_rg/set_command), and the goal ends when the
-gripper has stopped.
+gripper has stopped. A cancel stops the fingers where they are, with its service /onrobot_rg/stop.
 """
 
 import rclpy
 from control_msgs.action import GripperCommand
 from openrosde_onrobot_msgs.srv import SetCommand
-from rclpy.action import ActionServer
+from rclpy.action import ActionServer, CancelResponse
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from std_srvs.srv import Trigger
+
+# Seconds between two stops, which repeat until the goal ends, since a cancel may reach the driver before the command does.
+STOP_PERIOD = 0.2
 
 
 class OnrobotRgGripperAction(Node):
@@ -27,13 +31,28 @@ class OnrobotRgGripperAction(Node):
         self.open_position_threshold = self.declare_parameter("open_position_threshold", 0.05).value
 
         self.gripper_client = self.create_client(SetCommand, gripper_service_name)
-        self.action_server = ActionServer(self, GripperCommand, action_name, self._execute_goal)
+        self.stop_client = self.create_client(Trigger, "/onrobot_rg/stop")
+        self.stop_timer = self.create_timer(STOP_PERIOD, self._send_stop, autostart=False)
+        self.action_server = ActionServer(self, GripperCommand, action_name, self._execute_goal, cancel_callback=self._handle_cancel)
         self.get_logger().info("Action '%s' ready, over the service '%s'." % (action_name, gripper_service_name))
+
+    def _handle_cancel(self, goal_handle):
+        if not self.stop_client.service_is_ready():
+            self.get_logger().error("The service '%s' is not ready, so the gripper cannot stop." % self.stop_client.srv_name)
+            return CancelResponse.REJECT
+        self._send_stop()
+        self.stop_timer.reset()
+        return CancelResponse.ACCEPT
+
+    def _send_stop(self):
+        self.stop_client.call_async(Trigger.Request())
 
     async def _execute_goal(self, goal_handle):
         command = goal_handle.request.command
         success = False
-        if self.gripper_client.service_is_ready():
+        if goal_handle.is_cancel_requested:
+            pass
+        elif self.gripper_client.service_is_ready():
             is_opening = command.position >= self.open_position_threshold
             response = await self.gripper_client.call_async(SetCommand.Request(command=self.gripper_open_command if is_opening else self.gripper_close_command))
             success = response.success
@@ -41,11 +60,14 @@ class OnrobotRgGripperAction(Node):
                 self.get_logger().warning(response.message)
         else:
             self.get_logger().warning("The service '%s' is not ready." % self.gripper_client.srv_name)
+        self.stop_timer.cancel()
 
         # Echo the commanded position back in the result, so that the client can tell whether the gripper is open or closed.
         # 'reached_goal' drives that on the client side.
         result = GripperCommand.Result(position=command.position, effort=command.max_effort, stalled=False, reached_goal=success)
-        if success:
+        if goal_handle.is_cancel_requested:
+            goal_handle.canceled()
+        elif success:
             goal_handle.succeed()
         else:
             goal_handle.abort()

@@ -7,6 +7,7 @@ The script starts the driver, the gripper action, the joystick button, and the j
 - that the driver sends nothing at start, and that the service opens, closes, and sets a width, and answers once the gripper has stopped,
 - that it tells an object between the fingers, a command that it does not know, and a safety switch that stopped the gripper,
 - that the action and the button drive the same gripper, the button from the real state of the gripper,
+- that the stop of the driver and a cancel of the action stop the fingers during a command, also when the cancel comes right after the goal,
 - and that the angles of the finger joints follow the width.
 
 Usage: check-ros2-gripper.py
@@ -20,6 +21,7 @@ import threading
 import time
 
 import rclpy
+from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_prefix
 from control_msgs.action import GripperCommand
 from openrosde_onrobot_msgs.msg import GripperStatus
@@ -72,6 +74,8 @@ class SimulatedComputeBox(ModbusSparseDataBlock):
         self.commands.append((address - 1, list(values)))
         if address == 1 and len(values) == 3:
             self.target = float(values[1])
+        elif address == 3 and list(values) == [8]:
+            self.target = self.width
 
 
 class PowerRegister(ModbusSparseDataBlock):
@@ -97,6 +101,7 @@ class GripperCheck:
         self.joy_publisher = self.node.create_publisher(Joy, PREFIX + "/joy", 10)
         self.command_client = self.node.create_client(SetCommand, PREFIX + "/set_command")
         self.restart_client = self.node.create_client(Trigger, "/onrobot_rg/restart_power")
+        self.stop_client = self.node.create_client(Trigger, "/onrobot_rg/stop")
         self.action_client = ActionClient(self.node, GripperCommand, PREFIX + "/gripper_action")
 
     def wait(self, condition, seconds):
@@ -164,6 +169,24 @@ class GripperCheck:
             if result is None or not result.result.reached_goal or result.result.position != position or round(self.compute_box.width) != width:
                 return "the action at %.1f gave %s with the fingers at %d" % (position, result, self.compute_box.width)
         print("The action closed and opened the gripper.")
+
+        future = self.command_client.call_async(SetCommand.Request(command="c"))
+        self.wait(lambda: self.compute_box.width < 1000, 5.0)
+        stop = self.result(self.stop_client.call_async(Trigger.Request()))
+        response = self.result(future)
+        if stop is None or not stop.success or response is None or response.success or "stopped at" not in response.message or not 0 < self.compute_box.width < 1000:
+            return "a stop during a command gave %s and %s with the fingers at %d" % (stop, response, self.compute_box.width)
+        for seconds in (0.3, 0.0, 0.0, 0.0):
+            success, message = self.command("o")
+            goal_handle = self.result(self.action_client.send_goal_async(GripperCommand.Goal()))
+            if not success or goal_handle is None or not goal_handle.accepted:
+                return "the gripper answered '%s' after a stop, and the action %s" % (message, goal_handle)
+            self.wait(lambda: False, seconds)
+            answer = self.result(goal_handle.cancel_goal_async())
+            result = self.result(goal_handle.get_result_async())
+            if answer is None or not answer.goals_canceling or result is None or result.status != GoalStatus.STATUS_CANCELED or not self.compute_box.width > 0:
+                return "a cancel after %.1f s gave %s and %s with the fingers at %d" % (seconds, answer, result, self.compute_box.width)
+        print("A stop and a cancel stopped the fingers during a command.")
 
         self.compute_box.is_stopped_by_safety = True
         success, message = self.command("c")
