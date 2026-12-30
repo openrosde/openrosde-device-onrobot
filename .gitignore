@@ -6,6 +6,11 @@
 **/ros1/*_catkin_ws/logs/
 **/ros1/*_catkin_ws/src/CMakeLists.txt
 
+# Files that 'colcon build' creates in the colcon workspaces.
+**/ros2/*_colcon_ws/build/
+**/ros2/*_colcon_ws/install/
+**/ros2/*_colcon_ws/log/
+
 # Python bytecode.
 __pycache__/
 *.pyc

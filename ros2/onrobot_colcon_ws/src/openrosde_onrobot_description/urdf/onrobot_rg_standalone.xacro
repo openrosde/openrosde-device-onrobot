@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="onrobot_rg">
+
+<!-- OnRobot RG2 or RG6 on the OnRobot Quick Changer, alone and fixed to 'world', to view it or to simulate it in Gazebo. -->
+<!-- Usage: xacro onrobot_rg_standalone.xacro [gripper:=rg2] [hardware:=gz_ros2_control/GazeboSimSystem] [controller_config_file:=<file>] -->
+
+<xacro:arg name="gripper" default="rg2"/>
+<xacro:arg name="hardware" default="gz_ros2_control/GazeboSimSystem"/>
+<xacro:arg name="controller_config_file" default=""/>
+<xacro:property name="controller_config_file" value="$(arg controller_config_file)"/>
+
+<xacro:include filename="$(find openrosde_onrobot_description)/urdf/onrobot_quick_changer_qc-r_v3.xacro"/>
+<xacro:include filename="$(find openrosde_onrobot_description)/urdf/onrobot_rg_ros2_control.xacro"/>
+<xacro:include filename="$(find onrobot_rg_description)/urdf/onrobot_$(arg gripper)_model_macro.xacro"/>
+
+<link name="world"/>
+
+<xacro:onrobot_qc_r_v3 parent="world">
+  <origin xyz="0 0 0.5" rpy="0 0 0"/>
+</xacro:onrobot_qc_r_v3>
+
+<xacro:call macro="onrobot_$(arg gripper)" prefix=""/>
+<joint name="gripper_joint" type="fixed">
+  <parent link="qc_tool_mount"/>
+  <child link="onrobot_$(arg gripper)_base_link"/>
+</joint>
+
+<xacro:onrobot_rg_ros2_control hardware="$(arg hardware)"/>
+
+<!-- Start the controller manager in Gazebo, with the settings of 'controller_config_file'. -->
+<xacro:if value="${controller_config_file != ''}">
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>${controller_config_file}</parameters>
+    </plugin>
+  </gazebo>
+</xacro:if>
+
+</robot>

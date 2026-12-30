@@ -1,14 +1,19 @@
 #!/bin/bash
 
 # This script checks the OnRobot device inside the container of a setup that activates it, as part of the CI of OpenRoSDE.
-# 'ci/run-extension-checks.bash' of OpenRoSDE runs it once the Catkin workspaces of the setup are built and sourced, in a container without any network.
-# It resolves every launch file of 'openrosde_onrobot_launch' with 'roslaunch --files' and '--dump-params', which start no node, compiles its Python nodes, and renders the OnRobot Quick Changer with 'xacro', then checks it with 'check_urdf' and its links, joints, and origins.
+# 'ci/run-extension-checks.bash' of OpenRoSDE runs it once the workspaces of the setup are built and sourced, in a container without any network.
+# On ROS 1, it resolves every launch file of 'openrosde_onrobot_launch' with 'roslaunch --files' and '--dump-params', which start no node, and compiles its Python nodes.
+# On ROS 2, it resolves every launch file with 'ros2 launch --print', which starts no node either, then runs the nodes against a fake OnRobot Compute Box with 'ci/check-ros2-gripper.py', and moves an OnRobot RG2 and an OnRobot RG6 in Gazebo with 'ci/check-ros2-gazebo.py'.
+# On both, it renders the OnRobot Quick Changer with 'xacro', then checks it with 'check_urdf' and its links, joints, and origins.
 #
 # Usage: bash ./ci/check-in-container.bash <robot-setup>
 #
-# <robot-setup>: The setup whose container runs the check, such as 'ur5e-ros1'.
+# <robot-setup>: The setup whose container runs the check, such as 'ur5e-ros1' or 'ur5e-ros2'.
 
 ################################################################################
+
+# Resolve the folder of the checks.
+OPENROSDE_ONROBOT_CI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Remember the checks that fail, so that every check runs before the script fails.
 OPENROSDE_ONROBOT_FAILED_CHECKS=""
@@ -19,34 +24,104 @@ function openrosde-onrobot-fail-check () {
   OPENROSDE_ONROBOT_FAILED_CHECKS="${OPENROSDE_ONROBOT_FAILED_CHECKS}"$'\n'"  - $1"
 }
 
-# Find the packages of the device in the sourced workspaces.
-OPENROSDE_ONROBOT_LAUNCH_DIR="$(rospack find openrosde_onrobot_launch)"
-OPENROSDE_ONROBOT_DESCRIPTION_DIR="$(rospack find openrosde_onrobot_description)"
+# Find the packages of the device in the sourced workspaces, with the tool of the ROS that they run, whose setup files set 'ROS_VERSION'.
+if [ "${ROS_VERSION}" = "2" ]; then
+  OPENROSDE_ONROBOT_LAUNCH_DIR="$(ros2 pkg prefix --share openrosde_onrobot_launch)"
+  OPENROSDE_ONROBOT_DESCRIPTION_DIR="$(ros2 pkg prefix --share openrosde_onrobot_description)"
+else
+  OPENROSDE_ONROBOT_LAUNCH_DIR="$(rospack find openrosde_onrobot_launch)"
+  OPENROSDE_ONROBOT_DESCRIPTION_DIR="$(rospack find openrosde_onrobot_description)"
+fi
 if [ -z "${OPENROSDE_ONROBOT_LAUNCH_DIR}" ] || [ -z "${OPENROSDE_ONROBOT_DESCRIPTION_DIR}" ]; then
   echo "Error: The packages 'openrosde_onrobot_launch' and 'openrosde_onrobot_description' are not in the sourced workspaces of the setup '$1'."
   exit 1
 fi
-echo "Checking the OnRobot device in the setup '$1'."
+echo "Checking the OnRobot device in the setup '$1' on ROS ${ROS_VERSION}."
 
 ################################################################################
 
-# Resolve every launch file and dump its parameters, which starts no node and needs no ROS master.
-for OPENROSDE_ONROBOT_LAUNCH_FILE in "${OPENROSDE_ONROBOT_LAUNCH_DIR}"/launch/*.launch; do
-  if roslaunch --files "${OPENROSDE_ONROBOT_LAUNCH_FILE}" > /dev/null && roslaunch --dump-params "${OPENROSDE_ONROBOT_LAUNCH_FILE}" > /dev/null; then
-    echo "Resolved '$(basename "${OPENROSDE_ONROBOT_LAUNCH_FILE}")'."
-  else
-    openrosde-onrobot-fail-check "'$(basename "${OPENROSDE_ONROBOT_LAUNCH_FILE}")' does not resolve its files or its parameters."
-  fi
-done
+# Check the launch files and the nodes on ROS 1.
+function openrosde-onrobot-check-ros1 () {
+  # Resolve every launch file and dump its parameters, which starts no node and needs no ROS master.
+  for OPENROSDE_ONROBOT_LAUNCH_FILE in "${OPENROSDE_ONROBOT_LAUNCH_DIR}"/launch/*.launch; do
+    if roslaunch --files "${OPENROSDE_ONROBOT_LAUNCH_FILE}" > /dev/null && roslaunch --dump-params "${OPENROSDE_ONROBOT_LAUNCH_FILE}" > /dev/null; then
+      echo "Resolved '$(basename "${OPENROSDE_ONROBOT_LAUNCH_FILE}")'."
+    else
+      openrosde-onrobot-fail-check "'$(basename "${OPENROSDE_ONROBOT_LAUNCH_FILE}")' does not resolve its files or its parameters."
+    fi
+  done
 
-# Compile every Python node, into a temporary folder rather than next to the sources.
-OPENROSDE_ONROBOT_PYCACHE_DIR="$(mktemp -d)"
-for OPENROSDE_ONROBOT_SCRIPT_FILE in "${OPENROSDE_ONROBOT_LAUNCH_DIR}"/scripts/*.py; do
-  if ! PYTHONPYCACHEPREFIX="${OPENROSDE_ONROBOT_PYCACHE_DIR}" python3 -m py_compile "${OPENROSDE_ONROBOT_SCRIPT_FILE}"; then
-    openrosde-onrobot-fail-check "'$(basename "${OPENROSDE_ONROBOT_SCRIPT_FILE}")' does not compile."
+  # Compile every Python node, into a temporary folder rather than next to the sources.
+  OPENROSDE_ONROBOT_PYCACHE_DIR="$(mktemp -d)"
+  for OPENROSDE_ONROBOT_SCRIPT_FILE in "${OPENROSDE_ONROBOT_LAUNCH_DIR}"/scripts/*.py; do
+    if ! PYTHONPYCACHEPREFIX="${OPENROSDE_ONROBOT_PYCACHE_DIR}" python3 -m py_compile "${OPENROSDE_ONROBOT_SCRIPT_FILE}"; then
+      openrosde-onrobot-fail-check "'$(basename "${OPENROSDE_ONROBOT_SCRIPT_FILE}")' does not compile."
+    fi
+  done
+  rm -rf "${OPENROSDE_ONROBOT_PYCACHE_DIR}"
+}
+
+# Start the given gripper alone in Gazebo in a process group of its own, move it, stop every node of the launch file by stopping the group, and print the end of its log when the check failed.
+function openrosde-onrobot-check-gazebo () {
+  local OPENROSDE_ONROBOT_GRIPPER="$1"
+  local OPENROSDE_ONROBOT_LOG_FILE OPENROSDE_ONROBOT_LAUNCH_PID OPENROSDE_ONROBOT_WAITED_SECONDS
+  OPENROSDE_ONROBOT_LOG_FILE="$(mktemp "/tmp/openrosde-onrobot-${OPENROSDE_ONROBOT_GRIPPER}-XXXXXX.log")"
+  setsid ros2 launch "${OPENROSDE_ONROBOT_CI_DIR}/onrobot_rg_gazebo_check.launch.xml" "gripper:=${OPENROSDE_ONROBOT_GRIPPER}" < /dev/null > "${OPENROSDE_ONROBOT_LOG_FILE}" 2>&1 &
+  OPENROSDE_ONROBOT_LAUNCH_PID=$!
+  if ! timeout 200 python3 "${OPENROSDE_ONROBOT_CI_DIR}/check-ros2-gazebo.py" "${OPENROSDE_ONROBOT_GRIPPER}" 90; then
+    openrosde-onrobot-fail-check "The gripper '${OPENROSDE_ONROBOT_GRIPPER}' does not follow its commands in Gazebo. End of its log:"
+    tail -n 60 "${OPENROSDE_ONROBOT_LOG_FILE}"
   fi
-done
-rm -rf "${OPENROSDE_ONROBOT_PYCACHE_DIR}"
+  kill -INT -- "-${OPENROSDE_ONROBOT_LAUNCH_PID}" > /dev/null 2>&1
+  for OPENROSDE_ONROBOT_WAITED_SECONDS in $(seq 1 20); do
+    kill -0 -- "-${OPENROSDE_ONROBOT_LAUNCH_PID}" > /dev/null 2>&1 || break
+    sleep 1
+  done
+  kill -KILL -- "-${OPENROSDE_ONROBOT_LAUNCH_PID}" > /dev/null 2>&1
+  rm -f "${OPENROSDE_ONROBOT_LOG_FILE}"
+}
+
+# Check the launch files and the nodes on ROS 2, whose nodes discover each other on the loopback alone.
+function openrosde-onrobot-check-ros2 () {
+  local OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR OPENROSDE_ONROBOT_NETWORK_INTERFACE
+  export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+  export ROS_DOMAIN_ID=77
+  export PYTHONDONTWRITEBYTECODE=1
+  unset ROS_STATIC_PEERS
+
+  for OPENROSDE_ONROBOT_LAUNCH_FILE in "${OPENROSDE_ONROBOT_LAUNCH_DIR}"/launch/*.launch.xml; do
+    if ros2 launch --print "${OPENROSDE_ONROBOT_LAUNCH_FILE}" > /dev/null; then
+      echo "Resolved '$(basename "${OPENROSDE_ONROBOT_LAUNCH_FILE}")'."
+    else
+      openrosde-onrobot-fail-check "'$(basename "${OPENROSDE_ONROBOT_LAUNCH_FILE}")' does not resolve."
+    fi
+  done
+
+  # Refuse to start any node while a network interface other than the loopback is up, whose flags carry 'IFF_UP' (0x1), so that no command reaches a real gripper.
+  for OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR in /sys/class/net/*; do
+    OPENROSDE_ONROBOT_NETWORK_INTERFACE="$(basename "${OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR}")"
+    if [ "${OPENROSDE_ONROBOT_NETWORK_INTERFACE}" = "lo" ] || [ ! -f "${OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR}/flags" ]; then
+      continue
+    fi
+    if (( $(cat "${OPENROSDE_ONROBOT_NETWORK_INTERFACE_DIR}/flags") & 0x1 )); then
+      openrosde-onrobot-fail-check "The network interface '${OPENROSDE_ONROBOT_NETWORK_INTERFACE}' is up, so this check starts no node: run it in a container without network, as the CI does."
+      return
+    fi
+  done
+
+  if ! timeout 120 python3 "${OPENROSDE_ONROBOT_CI_DIR}/check-ros2-gripper.py"; then
+    openrosde-onrobot-fail-check "The nodes of the gripper fail against the fake OnRobot Compute Box."
+  fi
+  openrosde-onrobot-check-gazebo rg2
+  openrosde-onrobot-check-gazebo rg6
+}
+
+# Run the checks of the ROS of the setup.
+if [ "${ROS_VERSION}" = "2" ]; then
+  openrosde-onrobot-check-ros2
+else
+  openrosde-onrobot-check-ros1
+fi
 
 ################################################################################
 

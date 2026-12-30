@@ -1,6 +1,7 @@
 # OnRobot Grippers
 
 Documentation of the OnRobot device of OpenRoSDE, which packages the [`onrobot`](https://github.com/UOsaka-Harada-Laboratory/onrobot) driver of the Harada Laboratory of Osaka University for the OnRobot RG grippers, with the description of the OnRobot Quick Changer.
+On ROS 2, the device holds a driver of its own for the RG2 and the RG6, behind the same service, topics, and action, as [ROS 2 Differences](#-ros-2-differences) describes.
 
 ## 🔗 External Resources
 
@@ -17,7 +18,7 @@ Documentation of the OnRobot device of OpenRoSDE, which packages the [`onrobot`]
   It communicates over Modbus TCP on port `502`.
 - **Quick changer:** the robot side of the OnRobot Quick Changer (QC-R v3), mounted on the tool flange of the robot, on which the gripper locks.
 
-The `onrobot` submodule also holds the packages of the OnRobot VG10 and VGC10 vacuum grippers, which this device builds but does not launch yet.
+The `onrobot` submodule also holds the packages of the OnRobot VG10 and VGC10 vacuum grippers, which this device builds on ROS 1 but does not launch yet.
 
 ## ⚙️ Configuration
 
@@ -54,11 +55,14 @@ To start the driver of the OnRobot RG2 through the Compute Box:
 roslaunch openrosde_onrobot_launch onrobot_rg_control_default_realworld.launch
 ```
 
+On ROS 2, `ros2 launch openrosde_onrobot_launch onrobot_rg_control_default_realworld.launch.xml` starts it, as every launch file below ends with `.launch.xml` there.
+
 Add `gripper:=rg6` for an OnRobot RG6.
 The driver publishes the status of the gripper on `/OnRobotRGInput` and serves the `/onrobot_rg/set_command` service, which takes `o` to open, `c` to close, `i` and `d` to raise and lower the grip force, or a width in 1/10 millimeters:
 
 ```shell
 rosservice call /onrobot_rg/set_command "command: 'o'"
+ros2 service call /onrobot_rg/set_command openrosde_onrobot_msgs/srv/SetCommand "{command: 'o'}"
 ```
 
 > [!IMPORTANT]
@@ -76,6 +80,18 @@ roslaunch openrosde_onrobot_launch onrobot_rg_control_default_gazebo.launch
 It spawns the controllers in `/onrobot_<gripper>` and serves the same `/onrobot_rg/set_command` service as the real gripper, so a client drives both alike.
 The mimic joints of the fingers need `roboticsgroup_upatras_gazebo_plugins`, which this device builds from its submodule.
 
+On ROS 2, the robot description calls the macro of the gripper, then `onrobot_rg_ros2_control` of `openrosde_onrobot_description` with the same prefix, in place of the transmissions and of the plugins of Gazebo Classic:
+
+```xml
+<xacro:include filename="$(find onrobot_rg_description)/urdf/onrobot_rg2_model_macro.xacro"/>
+<xacro:include filename="$(find openrosde_onrobot_description)/urdf/onrobot_rg_ros2_control.xacro"/>
+
+<xacro:onrobot_rg2 prefix=""/>
+<xacro:onrobot_rg_ros2_control/>
+```
+
+`onrobot_rg_standalone.xacro` of the same package shows it whole, with the quick changer.
+
 ## 🤏 Gripper Action
 
 To serve a `control_msgs/GripperCommand` action on `/gripper_controller/gripper_action`, over `/onrobot_rg/set_command` of the real or the simulated gripper:
@@ -85,7 +101,8 @@ roslaunch openrosde_onrobot_launch onrobot_rg_gripper_action.launch
 ```
 
 A goal with a position of `0.05` or more opens the gripper, and a smaller one closes it.
-The node answers on the `result` and `status` topics of the action, as a client that sends one goal at a time expects, rather than running a full `actionlib` server.
+On ROS 1, the node answers on the `result` and `status` topics of the action, as a client that sends one goal at a time expects, rather than running a full `actionlib` server.
+On ROS 2, it is a full action server, and a goal ends when the gripper has stopped.
 
 ## 🦴 Joint States
 
@@ -107,6 +124,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_joy_button.launch joy_topic:=/spac
 ```
 
 `joy_topic` defaults to `/joy`, and `gripper_button_index` to `1`, so the device depends on no input device, and the setup names the topic of its own.
+On ROS 2, a press flips the real state of the gripper, which its status tells, whatever moved it last.
 
 ## 🔌 Quick Changer Description
 
@@ -126,14 +144,36 @@ roslaunch openrosde_onrobot_launch onrobot_rg_joy_button.launch joy_topic:=/spac
 
 See the README of [`openrosde_onrobot_description`](../ros1/onrobot_catkin_ws/src/openrosde_onrobot_description/README.md) for every parameter.
 
-## 🩹 Submodule Patch
+## 🔀 ROS 2 Differences
 
-`patches/ros1/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch` comments out the `world` link of `onrobot_rg2.xacro` and its joint, which would duplicate the `world` link of the robot that carries the gripper.
-`bash ./scripts/update-git-submodules.bash` of OpenRoSDE applies it to the `onrobot` submodule of this device.
+The services `/onrobot_rg/set_command` and `/onrobot_rg/restart_power`, the topic `/OnRobotRGInput`, the action `/gripper_controller/gripper_action`, and the arguments of the launch files keep their names.
+These change:
+
+| Item                           | ROS 1                                                       | ROS 2                                                                                 |
+| ------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Type of the service            | `onrobot_rg_control/SetCommand`                             | `openrosde_onrobot_msgs/srv/SetCommand`, with the same fields                         |
+| Answer of the service          | After one second, with no result                            | When the gripper has stopped, with whether it took the command and where it stopped   |
+| Type of `/OnRobotRGInput`      | `onrobot_rg_control/OnRobotRGInput`, with `gWDF` and `gSTA` | `openrosde_onrobot_msgs/msg/GripperStatus`, with `width`, `busy`, and `grip_detected` |
+| Topic `/OnRobotRGOutput`       | Command registers of the gripper                            | None, since the service holds every command                                           |
+| Simulated gripper              | No status                                                   | The same status and the same service as the real one                                  |
+| Controller in Gazebo           | `/onrobot_<gripper>/joint_position_controller`              | `onrobot_<gripper>_trajectory_controller`, in the controller manager of the robot     |
+| Commands `i` and `d` in Gazebo | Widen and narrow the gripper                                | No effect, since the simulation has no grip force                                     |
+| `dummy:=true`                  | A status of zeros                                           | A gripper that reaches every width at once                                            |
+
+The driver of ROS 2 refuses a command while a safety switch of the gripper holds it, and says so.
+It has run against a fake OnRobot Compute Box, and not on a real gripper yet.
+
+OnRobot publishes a ROS 2 driver at [https://github.com/OnRobot/onrobot-ros2](https://github.com/OnRobot/onrobot-ros2), which this device does not use, since it needs a closed library that exists for Ubuntu 24.04 on AMD64 alone.
+
+## 🩹 Submodule Patches
+
+`0001-fix-duplicate-world.patch` and `0002-fix-duplicate-world-rg6.patch` in `patches/ros1/onrobot_catkin_ws/src/onrobot/` comment out the `world` link of `onrobot_rg2.xacro` and of `onrobot_rg6.xacro` and its joint, which would duplicate the `world` link of the robot that carries the gripper.
+`bash ./scripts/update-git-submodules.bash` of OpenRoSDE applies them to the `onrobot` submodule of this device.
+The packages of ROS 2 install the meshes and the descriptions of the same submodule, so run it on both.
 
 ## 📋 Launch Files Reference
 
-The launch files of the device are in the package `openrosde_onrobot_launch`:
+The launch files of the device are in the package `openrosde_onrobot_launch`, and end with `.launch.xml` on ROS 2:
 
 | Launch File | Description |
 | --- | --- |

@@ -1,0 +1,6 @@
+# Settings of the controller manager of the gripper alone, which 'ci/onrobot_rg_gazebo_check.launch.xml' starts in Gazebo.
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<launch>
+
+  <!-- OpenRoSDE-specific: serves a 'control_msgs/action/GripperCommand' action for an OnRobot RG gripper over the 'SetCommand' service of its driver. -->
+
+  <arg name="action_name" default="/gripper_controller/gripper_action" />
+  <!-- Service of the gripper, from 'onrobot_rg_control_default_realworld.launch.xml' or 'onrobot_rg_control_default_gazebo.launch.xml'. -->
+  <arg name="gripper_service_name" default="/onrobot_rg/set_command" />
+  <arg name="gripper_open_command" default="o" />
+  <arg name="gripper_close_command" default="c" />
+  <!-- A commanded position at or above this threshold opens the gripper, below it closes. -->
+  <arg name="open_position_threshold" default="0.05" />
+
+  <node pkg="openrosde_onrobot_launch" exec="onrobot_rg_gripper_action.py" name="onrobot_rg_gripper_action" output="screen">
+    <param name="action_name" value="$(var action_name)" type="str" />
+    <param name="gripper_service_name" value="$(var gripper_service_name)" type="str" />
+    <param name="gripper_open_command" value="$(var gripper_open_command)" type="str" />
+    <param name="gripper_close_command" value="$(var gripper_close_command)" type="str" />
+    <param name="open_position_threshold" value="$(var open_position_threshold)" type="float" />
+  </node>
+
+</launch>

@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>onrobot_rg_description</name>
+  <version>1.0.0</version>
+  <description>
+    The 'onrobot_rg_description' package installs the meshes and the robot descriptions of the OnRobot RG grippers on ROS 2, from the package of the same name of the Harada Laboratory of Osaka University.
+  </description>
+  <maintainer email="lotfi@coarobo.com">Lotfi El Hafi</maintainer>
+
+  <license>MIT</license>
+
+  <url type="website">https://coarobo.com/</url>
+  <url type="repository">https://github.com/openrosde/openrosde-device-onrobot</url>
+  <url type="bugtracker">https://github.com/openrosde/openrosde-device-onrobot/issues</url>
+  <author email="taku8926@gmail.com">Takuya Kiyokawa</author>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>xacro</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+
+</package>

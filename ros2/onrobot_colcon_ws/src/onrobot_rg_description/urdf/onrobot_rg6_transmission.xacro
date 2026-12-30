@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+<!-- This empty macro takes the place of the transmission of ROS 1 on ROS 2, where 'onrobot_rg_ros2_control' of 'openrosde_onrobot_description' describes how the gripper moves. -->
+<xacro:macro name="onrobot_rg6_transmission" params="prefix"/>
+
+</robot>

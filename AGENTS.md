@@ -5,13 +5,14 @@ Instructions for AI agents and people working on this repository, the device of 
 ## Repository Overview
 
 This repository is an extension that the core of OpenRoSDE finds once it is cloned into `extensions/openrosde-device-onrobot/` of the core, and names in `OPENROSDE_ROBOT_EXTENSIONS`.
-It holds one upstream driver on ROS 1 Noetic, names no robot, and declares no `tmux` pane.
+It holds one upstream driver on ROS 1 Noetic and a driver of its own on ROS 2 Lyrical, names no robot, and declares no `tmux` pane.
 
-- `docker/onrobot-ros1-devel/Dockerfile` and `docker/docker-compose-onrobot.yaml`: The image layer of the driver, and the overlay that passes `OPENROSDE_ONROBOT_COMPUTE_BOX_IP`.
+- `docker/onrobot-ros1-devel/Dockerfile`, `docker/onrobot-ros2-devel/Dockerfile`, and `docker/docker-compose-onrobot.yaml`: The image layer of the driver on each ROS, and the overlay that passes `OPENROSDE_ONROBOT_COMPUTE_BOX_IP`.
 - `ros1/onrobot_catkin_ws/src/`: The packages `openrosde_onrobot_launch` and `openrosde_onrobot_description`, beside the submodules `onrobot` and `roboticsgroup_upatras_gazebo_plugins`.
-- `patches/`: The patch of the submodule `onrobot`.
+- `ros2/onrobot_colcon_ws/src/`: The packages of the same names on ROS 2, `openrosde_onrobot_msgs`, and `onrobot_rg_description`, which installs the files of the submodule `onrobot` rather than a copy of them.
+- `patches/`: The patches of the submodule `onrobot`.
 - `docs/onrobot.md`: The guide of the device.
-- `ci/check-in-container.bash`: The check that the CI runs inside the container.
+- `ci/`: The checks that the CI runs inside the container.
 
 <!-- shared-conventions:start -->
 

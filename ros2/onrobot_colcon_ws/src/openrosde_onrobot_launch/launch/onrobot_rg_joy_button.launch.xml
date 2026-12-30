@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<launch>
+
+  <!-- OpenRoSDE-specific: toggles an OnRobot RG gripper between open and closed with a button of any 'sensor_msgs/msg/Joy' device, through the 'SetCommand' service of its driver. -->
+
+  <!-- Topic of the 'sensor_msgs/msg/Joy' device, such as '/spacenav/joy' for a 3Dconnexion SpaceMouse. -->
+  <arg name="joy_topic" default="/joy" />
+  <arg name="gripper_button_index" default="1" />
+  <!-- Gripper model, 'rg2' or 'rg6', which tells an open gripper from a closed one by its width. -->
+  <arg name="gripper" default="rg2" />
+  <!-- Service of the gripper, from 'onrobot_rg_control_default_realworld.launch.xml' or 'onrobot_rg_control_default_gazebo.launch.xml'. -->
+  <arg name="gripper_service_name" default="/onrobot_rg/set_command" />
+  <arg name="gripper_open_command" default="o" />
+  <arg name="gripper_close_command" default="c" />
+  <!-- State of the gripper at start, 'open' or 'closed', which counts only while no status arrives. -->
+  <arg name="gripper_initial_state" default="open" />
+
+  <node pkg="openrosde_onrobot_launch" exec="onrobot_rg_joy_button.py" name="onrobot_rg_joy_button" output="screen">
+    <param name="joy_topic" value="$(var joy_topic)" type="str" />
+    <param name="gripper_button_index" value="$(var gripper_button_index)" type="int" />
+    <param name="gripper" value="$(var gripper)" type="str" />
+    <param name="gripper_service_name" value="$(var gripper_service_name)" type="str" />
+    <param name="gripper_open_command" value="$(var gripper_open_command)" type="str" />
+    <param name="gripper_close_command" value="$(var gripper_close_command)" type="str" />
+    <param name="gripper_initial_state" value="$(var gripper_initial_state)" type="str" />
+  </node>
+
+</launch>
