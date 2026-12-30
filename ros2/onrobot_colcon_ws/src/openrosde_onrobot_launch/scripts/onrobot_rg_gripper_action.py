@@ -16,7 +16,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_srvs.srv import Trigger
 
-# Seconds between two stops, which repeat until the goal ends, since a cancel may reach the driver before the command does.
+# Seconds between two stops, which repeat until every canceled goal has ended, since a cancel may reach the driver before the command does.
 STOP_PERIOD = 0.2
 
 
@@ -33,6 +33,7 @@ class OnrobotRgGripperAction(Node):
         self.gripper_client = self.create_client(SetCommand, gripper_service_name)
         self.stop_client = self.create_client(Trigger, "/onrobot_rg/stop")
         self.stop_timer = self.create_timer(STOP_PERIOD, self._send_stop, autostart=False)
+        self.canceled_goals = set()
         self.action_server = ActionServer(self, GripperCommand, action_name, self._execute_goal, cancel_callback=self._handle_cancel)
         self.get_logger().info("Action '%s' ready, over the service '%s'." % (action_name, gripper_service_name))
 
@@ -40,6 +41,7 @@ class OnrobotRgGripperAction(Node):
         if not self.stop_client.service_is_ready():
             self.get_logger().error("The service '%s' is not ready, so the gripper cannot stop." % self.stop_client.srv_name)
             return CancelResponse.REJECT
+        self.canceled_goals.add(bytes(goal_handle.goal_id.uuid))
         self._send_stop()
         self.stop_timer.reset()
         return CancelResponse.ACCEPT
@@ -60,7 +62,10 @@ class OnrobotRgGripperAction(Node):
                 self.get_logger().warning(response.message)
         else:
             self.get_logger().warning("The service '%s' is not ready." % self.gripper_client.srv_name)
-        self.stop_timer.cancel()
+        # The command of another canceled goal may still wait in the driver.
+        self.canceled_goals.discard(bytes(goal_handle.goal_id.uuid))
+        if not self.canceled_goals:
+            self.stop_timer.cancel()
 
         # Echo the commanded position back in the result, so that the client can tell whether the gripper is open or closed.
         # 'reached_goal' drives that on the client side.

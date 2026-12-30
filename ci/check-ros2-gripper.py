@@ -24,6 +24,7 @@ import rclpy
 from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_prefix
 from control_msgs.action import GripperCommand
+from control_msgs.msg import GripperCommand as GripperCommandMessage
 from openrosde_onrobot_msgs.msg import GripperStatus
 from openrosde_onrobot_msgs.srv import SetCommand
 from pymodbus.datastore import ModbusServerContext, ModbusSlaveContext, ModbusSparseDataBlock
@@ -186,6 +187,15 @@ class GripperCheck:
             result = self.result(goal_handle.get_result_async())
             if answer is None or not answer.goals_canceling or result is None or result.status != GoalStatus.STATUS_CANCELED or not self.compute_box.width > 0:
                 return "a cancel after %.1f s gave %s and %s with the fingers at %d" % (seconds, answer, result, self.compute_box.width)
+        # Cancel a goal while the one before still runs, whose command then reaches the driver after the cancel.
+        success, message = self.command("o")
+        goal_handles = [self.result(self.action_client.send_goal_async(GripperCommand.Goal(command=GripperCommandMessage(position=position)))) for position in (0.0, 0.1)]
+        self.wait(lambda: self.compute_box.width < 900, 5.0)
+        answers = [self.result(goal_handle.cancel_goal_async()) for goal_handle in goal_handles]
+        results = [self.result(goal_handle.get_result_async()) for goal_handle in goal_handles]
+        self.wait(lambda: False, 1.0)
+        if not success or None in answers or any(result is None or result.status != GoalStatus.STATUS_CANCELED for result in results) or not 0 < self.compute_box.width < 1000:
+            return "a cancel of two goals gave %s with the fingers at %d" % (results, self.compute_box.width)
         print("A stop and a cancel stopped the fingers during a command.")
 
         self.compute_box.is_stopped_by_safety = True
