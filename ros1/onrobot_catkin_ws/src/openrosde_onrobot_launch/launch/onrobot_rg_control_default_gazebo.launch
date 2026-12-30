@@ -10,9 +10,11 @@
 
   <arg name="service_name" default="/onrobot_rg/set_command" />
   <arg name="command_topic" default="/onrobot_$(arg gripper)/joint_position_controller/command" />
-  <arg name="closed_joint_position" default="0.0" />
-  <arg name="open_joint_position" default="0.5" />
-  <arg name="step_joint_position" default="0.05" />
+  <!-- Angles of 'finger_joint' in radians, just inside its limits, whose smallest one opens the gripper. -->
+  <arg name="closed_joint_position" default="$(eval 0.76 if arg('gripper') == 'rg2' else 0.60)" />
+  <arg name="open_joint_position" default="$(eval -0.53 if arg('gripper') == 'rg2' else -0.60)" />
+  <!-- Angle that 'i' adds to widen the gripper, and that 'd' removes to narrow it. -->
+  <arg name="step_joint_position" default="-0.05" />
   <arg name="initial_joint_position" default="$(arg open_joint_position)" />
   <arg name="publish_initial_position" default="true" />
 

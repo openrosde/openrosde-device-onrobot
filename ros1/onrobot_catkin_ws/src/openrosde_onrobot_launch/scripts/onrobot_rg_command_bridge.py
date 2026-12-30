@@ -33,9 +33,9 @@ class OnrobotRgCommandBridge(object):
             "~command_topic", "/onrobot_rg2/joint_position_controller/command"
         )
         self.gripper = rospy.get_param("~gripper", "rg2")
-        self.closed_joint_position = rospy.get_param("~closed_joint_position", 0.0)
-        self.open_joint_position = rospy.get_param("~open_joint_position", 0.5)
-        self.step_joint_position = rospy.get_param("~step_joint_position", 0.05)
+        self.closed_joint_position = rospy.get_param("~closed_joint_position", 0.76)
+        self.open_joint_position = rospy.get_param("~open_joint_position", -0.53)
+        self.step_joint_position = rospy.get_param("~step_joint_position", -0.05)
         self.initial_joint_position = rospy.get_param(
             "~initial_joint_position", self.open_joint_position
         )
