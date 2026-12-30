@@ -16,7 +16,7 @@ The `openrosde_onrobot_launch` package provides the launch files and nodes of th
 | `onrobot_rg_joint_states.launch` | Joint states of the fingers on `/joint_states`, from the status of the gripper |
 | `onrobot_rg_joy_button.launch` | Button of a `sensor_msgs/Joy` device that toggles the gripper through `/onrobot_rg/set_command` |
 
-The control and joint state launch files take `gripper:=rg2` or `gripper:=rg6`, while the action and the button only send open and close commands.
+Every launch file except the action takes `gripper:=rg2` or `gripper:=rg6`, since the action only sends open and close commands.
 
 ## Real Gripper
 
@@ -36,6 +36,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_control_default_gazebo.launch
 
 This spawns the `joint_state_controller` and `joint_position_controller` of the gripper in the namespace `/onrobot_<gripper>`, from `config/<gripper>_control_params.yaml` of `onrobot_rg_control`, for a robot description in Gazebo that holds the gripper.
 It then starts `onrobot_rg_command_bridge.py` as `onrobot_rg_gazebo_bridge` in its service bridge mode, which serves `/onrobot_rg/set_command` and turns each command into a position of `/onrobot_<gripper>/joint_position_controller/command`, so that a client drives the simulated gripper as it drives the real one.
+It publishes the status of the simulated gripper on `/OnRobotRGInput`, as the driver of the real one does.
 There `i` and `d` widen and narrow the gripper by a step, since the simulation has no grip force.
 
 ## Gripper Action
@@ -65,6 +66,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_joy_button.launch joy_topic:=/spac
 ```
 
 This starts `onrobot_rg_command_bridge.py` as `onrobot_rg_joy_button` in its joy mode, in which a button of any `sensor_msgs/Joy` device toggles the gripper between open and closed through `/onrobot_rg/set_command`, of the real or the simulated gripper.
+A press flips the real state of the gripper, which `/OnRobotRGInput` tells, whatever moved it last, and a gripper that holds an object counts as closed.
 
 Parameters:
 
@@ -73,4 +75,5 @@ Parameters:
 - `gripper_service_name`: Command service of the gripper. Defaults to `/onrobot_rg/set_command`.
 - `gripper_open_command`: Command that opens the gripper. Defaults to `o`.
 - `gripper_close_command`: Command that closes the gripper. Defaults to `c`.
-- `gripper_initial_state`: Assumed state of the gripper at start, `open` or `closed`. Defaults to `open`.
+- `gripper`: Model of the gripper, `rg2` or `rg6`, which tells an open gripper from a closed one by its width. Defaults to `rg2`.
+- `gripper_initial_state`: Assumed state of the gripper at start, `open` or `closed`, which counts only while no status arrives. Defaults to `open`.

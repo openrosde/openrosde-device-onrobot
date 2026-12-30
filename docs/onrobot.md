@@ -77,7 +77,7 @@ A robot description for Gazebo that holds the gripper, such as one that calls th
 roslaunch openrosde_onrobot_launch onrobot_rg_control_default_gazebo.launch
 ```
 
-It spawns the controllers in `/onrobot_<gripper>` and serves the same `/onrobot_rg/set_command` service as the real gripper, so a client drives both alike.
+It spawns the controllers in `/onrobot_<gripper>` and serves the same `/onrobot_rg/set_command` service as the real gripper, so a client drives both alike, and publishes the status of the simulated one on `/OnRobotRGInput`.
 The mimic joints of the fingers need `roboticsgroup_upatras_gazebo_plugins`, which this device builds from its submodule.
 
 On ROS 2, the robot description calls the macro of the gripper, then `onrobot_rg_ros2_control` of `openrosde_onrobot_description` with the same prefix, in place of the transmissions and of the plugins of Gazebo Classic:
@@ -124,7 +124,7 @@ roslaunch openrosde_onrobot_launch onrobot_rg_joy_button.launch joy_topic:=/spac
 ```
 
 `joy_topic` defaults to `/joy`, and `gripper_button_index` to `1`, so the device depends on no input device, and the setup names the topic of its own.
-On ROS 2, a press flips the real state of the gripper, which its status tells, whatever moved it last.
+A press flips the real state of the gripper, which its status tells, whatever moved it last, and a gripper that holds an object counts as closed.
 
 ## 🔌 Quick Changer Description
 
@@ -155,7 +155,6 @@ These change:
 | Answer of the service          | After one second, with no result                            | When the gripper has stopped, with whether it took the command and where it stopped   |
 | Type of `/OnRobotRGInput`      | `onrobot_rg_control/OnRobotRGInput`, with `gWDF` and `gSTA` | `openrosde_onrobot_msgs/msg/GripperStatus`, with `width`, `busy`, and `grip_detected` |
 | Topic `/OnRobotRGOutput`       | Command registers of the gripper                            | None, since the service holds every command                                           |
-| Simulated gripper              | No status                                                   | The same status and the same service as the real one                                  |
 | Controller in Gazebo           | `/onrobot_<gripper>/joint_position_controller`              | `onrobot_<gripper>_trajectory_controller`, in the controller manager of the robot     |
 | Commands `i` and `d` in Gazebo | Widen and narrow the gripper                                | No effect, since the simulation has no grip force                                     |
 | `dummy:=true`                  | A status of zeros                                           | A gripper that reaches every width at once                                            |

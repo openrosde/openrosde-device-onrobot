@@ -4,17 +4,33 @@
 
 In the joy mode (~enable_joy_control), a button of any sensor_msgs/Joy device, such as a
 3Dconnexion SpaceMouse on /spacenav/joy, toggles the gripper between open and closed through
-the SetCommand service of onrobot_rg_control (/onrobot_rg/set_command by default).
+the SetCommand service of onrobot_rg_control (/onrobot_rg/set_command by default). The state
+that a press flips comes from the status of the gripper on ~status_topic, whatever moved it
+last, or from ~gripper_initial_state and the presses that followed while no status arrives.
 
 In the service bridge mode (~enable_service_bridge), the node serves that SetCommand service
 itself and turns each command into a position of the joint position controller of a simulated
 gripper in Gazebo, so that a client drives the simulated gripper as it drives the real one.
+It also publishes the status of the simulated gripper on ~status_topic, from its joint states.
 """
 
 import rospy
+from onrobot_rg_control.msg import OnRobotRGInput
 from onrobot_rg_control.srv import SetCommand, SetCommandResponse
-from sensor_msgs.msg import Joy
+from sensor_msgs.msg import JointState, Joy
 from std_msgs.msg import Float64
+
+# Seconds after which a status is too old to tell the state of the gripper.
+STATUS_TIMEOUT = 1.0
+
+# Bits of the status that tell a motion and an object between the fingers.
+STATUS_BUSY = 0x01
+STATUS_GRIP_DETECTED = 0x02
+
+# Speed under which the simulated fingers stand still, in radians per second, and distance to
+# their target that an object between them leaves, in radians.
+STILL_VELOCITY = 0.05
+GRIP_DISTANCE = 0.1
 
 
 class OnrobotRgCommandBridge(object):
@@ -41,6 +57,14 @@ class OnrobotRgCommandBridge(object):
         )
         self.publish_initial_position = rospy.get_param("~publish_initial_position", True)
 
+        self.status_topic = rospy.get_param("~status_topic", "/OnRobotRGInput")
+        self.joint_states_topic = rospy.get_param(
+            "~joint_states_topic", "/onrobot_{}/joint_states".format(self.gripper)
+        )
+        self.finger_joint = rospy.get_param("~finger_joint", "finger_joint")
+
+        self.gripper_status = None
+        self.gripper_status_time = rospy.Time(0)
         self.gripper_is_open = self.gripper_initial_state.lower() != "closed"
         self.previous_gripper_button_state = False
         self.gripper_service = None
@@ -65,6 +89,9 @@ class OnrobotRgCommandBridge(object):
             self.joy_subscriber = rospy.Subscriber(
                 self.joy_topic, Joy, self._handle_joy, queue_size=1
             )
+            self.status_subscriber = rospy.Subscriber(
+                self.status_topic, OnRobotRGInput, self._handle_status, queue_size=1
+            )
 
         if self.enable_service_bridge:
             self.gripper_command_publisher = rospy.Publisher(
@@ -74,6 +101,12 @@ class OnrobotRgCommandBridge(object):
                 self.gripper_service_name,
                 SetCommand,
                 self._handle_set_command,
+            )
+            self.status_publisher = rospy.Publisher(
+                self.status_topic, OnRobotRGInput, queue_size=1
+            )
+            self.joint_states_subscriber = rospy.Subscriber(
+                self.joint_states_topic, JointState, self._handle_joint_states, queue_size=1
             )
 
             if self.publish_initial_position:
@@ -89,11 +122,27 @@ class OnrobotRgCommandBridge(object):
 
         self.previous_gripper_button_state = gripper_button_pressed
 
+    def _handle_status(self, status):
+        self.gripper_status = status
+        self.gripper_status_time = rospy.Time.now()
+
+    def _update_state_from_status(self):
+        """Read whether the gripper is open from its status, if one arrived lately."""
+        if self.gripper_status is None:
+            return
+        if (rospy.Time.now() - self.gripper_status_time).to_sec() > STATUS_TIMEOUT:
+            return
+
+        # A gripper that holds an object is closed, whatever the width of the object.
+        holds_object = bool(self.gripper_status.gSTA & STATUS_GRIP_DETECTED)
+        self.gripper_is_open = not holds_object and self.gripper_status.gWDF >= self.max_width / 2
+
     def _toggle_gripper(self):
         if self.gripper_service is None:
             rospy.logwarn_throttle(5.0, "Gripper service %s is not available", self.gripper_service_name)
             return
 
+        self._update_state_from_status()
         command = self.gripper_close_command if self.gripper_is_open else self.gripper_open_command
 
         try:
@@ -110,6 +159,27 @@ class OnrobotRgCommandBridge(object):
     def _publish_joint_position(self, value):
         if self.gripper_command_publisher is not None:
             self.gripper_command_publisher.publish(Float64(data=value))
+
+    def _handle_joint_states(self, joint_states):
+        """Publish the status that the real gripper would give at the position of the fingers."""
+        if self.finger_joint not in joint_states.name:
+            return
+        index = joint_states.name.index(self.finger_joint)
+        position = joint_states.position[index]
+        velocity = joint_states.velocity[index] if index < len(joint_states.velocity) else 0.0
+        width = int(round(self._width_from_joint_position(position)))
+        status = 0
+        if abs(velocity) > STILL_VELOCITY:
+            status |= STATUS_BUSY
+        elif abs(position - self.current_joint_position) > GRIP_DISTANCE:
+            status |= STATUS_GRIP_DETECTED
+        self.status_publisher.publish(OnRobotRGInput(gGWD=width, gSTA=status, gWDF=width))
+
+    def _width_from_joint_position(self, position):
+        ratio = (position - self.closed_joint_position) / (
+            self.open_joint_position - self.closed_joint_position
+        )
+        return max(0.0, min(1.0, ratio)) * self.max_width
 
     def _joint_position_from_width(self, width):
         ratio = max(0.0, min(1.0, width / self.max_width))

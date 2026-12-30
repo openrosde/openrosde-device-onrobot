@@ -12,6 +12,9 @@
   <arg name="gripper_service_name" default="/onrobot_rg/set_command" />
   <arg name="gripper_open_command" default="o" />
   <arg name="gripper_close_command" default="c" />
+  <!-- Gripper model, 'rg2' or 'rg6', which tells an open gripper from a closed one by its width. -->
+  <arg name="gripper" default="rg2" />
+  <!-- State of the gripper at start, 'open' or 'closed', which counts only while no status arrives. -->
   <arg name="gripper_initial_state" default="open" />
 
   <node pkg="openrosde_onrobot_launch"
@@ -25,6 +28,7 @@
     <param name="gripper_service_name" value="$(arg gripper_service_name)" />
     <param name="gripper_open_command" value="$(arg gripper_open_command)" />
     <param name="gripper_close_command" value="$(arg gripper_close_command)" />
+    <param name="gripper" value="$(arg gripper)" />
     <param name="gripper_initial_state" value="$(arg gripper_initial_state)" />
   </node>
 
