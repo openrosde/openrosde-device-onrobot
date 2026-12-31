@@ -22,4 +22,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - In Gazebo on ROS 1, `o` opens the gripper and `c` closes it (#7).
 - On ROS 1, the action of the gripper reports the outcome of a goal on the real gripper, where it reported every goal as failed (#7).
 
-[Unreleased]: https://github.com/openrosde/openrosde-device-onrobot/commits/dev
+## [3.1.0] - 2026-12-31
+
+The first version of the OnRobot grippers in their own repository.
+It goes with the core 3.1 of OpenRoSDE.
+On the real gripper, the action reports every goal as failed, which the next version corrects.
+
+### Added
+
+- The OnRobot RG2 and RG6 grippers run on ROS 1 Noetic through the OnRobot Compute Box, with a `control_msgs/GripperCommand` action and the description of the Quick Changer.
+
+[Unreleased]: https://github.com/openrosde/openrosde-device-onrobot/compare/v3.1.0...dev
+[3.1.0]: https://github.com/openrosde/openrosde-device-onrobot/releases/tag/v3.1.0
