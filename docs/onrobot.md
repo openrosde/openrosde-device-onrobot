@@ -4,7 +4,7 @@ Documentation of the OnRobot device of OpenRoSDE, which packages the [`onrobot`]
 On ROS 2, the device holds a driver of its own for the RG2 and the RG6, behind the same service, topics, and action, as [ROS 2 Differences](#-ros-2-differences) describes.
 
 > [!WARNING]
-> **On ROS 2, this device has run against a simulated OnRobot Compute Box and in Gazebo only, and never on a real gripper.**
+> **On ROS 2, this device is experimental: it has run against a simulated OnRobot Compute Box and in Gazebo, and it has read the state of a real gripper, but it has never moved one.**
 
 ## 🔗 External Resources
 
