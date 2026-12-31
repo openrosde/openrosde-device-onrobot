@@ -1,3 +1,6 @@
+# Working files of a person or an agent, such as scripts, downloads, logs, and drafts:
+/_tmp/
+
 # Files that 'catkin build' and 'catkin_init_workspace' create in the Catkin workspaces.
 **/ros1/*_catkin_ws/CMakeLists.txt
 **/ros1/*_catkin_ws/.catkin_tools/
