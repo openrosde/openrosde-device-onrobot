@@ -1,0 +1,7 @@
+# Command of an OnRobot RG2 or RG6 gripper: 'o' to open, 'c' to close, 'i' and 'd' to increase and to decrease the grip force, or a width in 1/10 millimeters.
+string command
+---
+# The gripper took the command and ended its motion.
+bool success
+# Where the gripper stopped, or why it did not take the command.
+string message

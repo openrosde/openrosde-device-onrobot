@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+<!-- 'ros2_control' of an OnRobot RG2 or RG6 without a real gripper, for a robot description that calls the macro 'onrobot_rg2' or 'onrobot_rg6' of 'onrobot_rg_description' with the same 'prefix'. -->
+<!-- The real gripper needs none, since 'onrobot_rg_driver.py' reaches it through the OnRobot Compute Box. -->
+<!-- 'hardware' is the plugin that moves the joints: Gazebo by default, or 'mock_components/GenericSystem', whose joints follow their commands. -->
+<!-- The other five joints of the fingers follow 'finger_joint', as the '<mimic>' of each joint says. -->
+<xacro:macro name="onrobot_rg_ros2_control" params="prefix:='' hardware:=gz_ros2_control/GazeboSimSystem initial_position:=0.0">
+
+  <ros2_control name="${prefix}onrobot_rg" type="system">
+    <hardware>
+      <plugin>${hardware}</plugin>
+    </hardware>
+    <joint name="${prefix}finger_joint">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">${initial_position}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+    <xacro:onrobot_rg_mimic_joint name="${prefix}right_outer_knuckle_joint"/>
+    <xacro:onrobot_rg_mimic_joint name="${prefix}left_inner_knuckle_joint"/>
+    <xacro:onrobot_rg_mimic_joint name="${prefix}right_inner_knuckle_joint"/>
+    <xacro:onrobot_rg_mimic_joint name="${prefix}left_inner_finger_joint"/>
+    <xacro:onrobot_rg_mimic_joint name="${prefix}right_inner_finger_joint"/>
+  </ros2_control>
+
+</xacro:macro>
+
+<!-- State of a joint that follows 'finger_joint'. -->
+<xacro:macro name="onrobot_rg_mimic_joint" params="name">
+  <joint name="${name}">
+    <state_interface name="position"/>
+    <state_interface name="velocity"/>
+  </joint>
+</xacro:macro>
+
+</robot>

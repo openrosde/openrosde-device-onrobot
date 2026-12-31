@@ -36,14 +36,23 @@ Third-Party Components
 ----------------------
 
 onrobot
-  Git submodule at 'ros/onrobot_catkin_ws/src/onrobot', cloned from https://github.com/UOsaka-Harada-Laboratory/onrobot rather than held in this repository.
+  Git submodule at 'ros1/onrobot_catkin_ws/src/onrobot', cloned from https://github.com/UOsaka-Harada-Laboratory/onrobot rather than held in this repository.
   License: MIT License, Copyright (c) 2022 Takuya Kiyokawa, with the permission notice above.
-  'patches/ros/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch' carries lines of its 'onrobot_rg_description/urdf/onrobot_rg2.xacro'.
+  'patches/ros1/onrobot_catkin_ws/src/onrobot/0001-fix-duplicate-world.patch' and '0002-fix-duplicate-world-rg6.patch' carry lines of its 'onrobot_rg_description/urdf/onrobot_rg2.xacro' and 'onrobot_rg6.xacro'.
+  'ros2/onrobot_colcon_ws/src/openrosde_onrobot_launch/scripts/onrobot_rg_driver.py' follows the registers and the commands of its 'onrobot_rg_control' and 'onrobot_rg_modbus_tcp', and 'ros2/onrobot_colcon_ws/src/openrosde_onrobot_msgs' the fields and the comments of their messages.
 
 roboticsgroup_upatras_gazebo_plugins
-  Git submodule at 'ros/onrobot_catkin_ws/src/roboticsgroup_upatras_gazebo_plugins', cloned from https://github.com/roboticsgroup/roboticsgroup_upatras_gazebo_plugins rather than held in this repository.
+  Git submodule at 'ros1/onrobot_catkin_ws/src/roboticsgroup_upatras_gazebo_plugins', cloned from https://github.com/roboticsgroup/roboticsgroup_upatras_gazebo_plugins rather than held in this repository.
   License: BSD 3-Clause License, Copyright 2014 Konstantinos Chatzilygeroudis.
 
 ros_control, ros_controllers, and pymodbus
-  Installed by 'docker/onrobot-devel/Dockerfile' from the ROS repositories and from PyPI, never held in this repository.
+  Installed by 'docker/onrobot-ros1-devel/Dockerfile' from the ROS repositories and from PyPI, never held in this repository.
   License: BSD 3-Clause License, each with its own copyright holders.
+
+gz_ros2_control, ros2_control, and ros2_controllers
+  Installed by 'docker/onrobot-ros2-devel/Dockerfile' from the ROS repositories, never held in this repository.
+  License: Apache License 2.0, each with its own copyright holders.
+
+pymodbus 3.8.6
+  Installed by 'docker/onrobot-ros2-devel/Dockerfile' from the Ubuntu repositories, never held in this repository.
+  License: BSD 3-Clause License.

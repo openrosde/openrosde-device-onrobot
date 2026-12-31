@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>openrosde_onrobot_launch</name>
+  <version>1.0.0</version>
+  <description>
+    The 'openrosde_onrobot_launch' package provides the launch files and the nodes of the OnRobot RG grippers in OpenRoSDE on ROS 2: their driver, their gripper action, their joint states, and their joystick button.
+  </description>
+  <maintainer email="lotfi@coarobo.com">Lotfi El Hafi</maintainer>
+
+  <license>Apache-2.0</license>
+
+  <url type="website">https://coarobo.com/</url>
+  <url type="repository">https://github.com/openrosde/openrosde-device-onrobot</url>
+  <url type="bugtracker">https://github.com/openrosde/openrosde-device-onrobot/issues</url>
+  <author email="lotfi@coarobo.com">Lotfi El Hafi</author>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>launch_xml</exec_depend>
+  <exec_depend>openrosde_onrobot_description</exec_depend>
+  <exec_depend>openrosde_onrobot_msgs</exec_depend>
+  <exec_depend>python3-pymodbus</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+
+</package>
