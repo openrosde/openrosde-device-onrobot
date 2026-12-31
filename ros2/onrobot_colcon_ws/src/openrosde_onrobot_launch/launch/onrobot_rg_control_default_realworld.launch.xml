@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<launch>
+
+  <!-- OpenRoSDE-specific: drives an OnRobot RG2 or RG6 through the OnRobot Compute Box over Modbus TCP, behind the topic and the services of ROS 1. -->
+
+  <!-- IP address of the OnRobot Compute Box, from 'OPENROSDE_ONROBOT_COMPUTE_BOX_IP', or else its factory default address. -->
+  <let name="named_ip" value="$(env OPENROSDE_ONROBOT_COMPUTE_BOX_IP '')" />
+  <arg name="ip" default="$(eval '\'$(var named_ip)\' or \'192.168.1.1\'')" />
+  <arg name="port" default="502" />
+  <!-- Gripper model, 'rg2' or 'rg6'. -->
+  <arg name="gripper" default="rg2" />
+  <arg name="changer_addr" default="65" />
+  <!-- Simulate a gripper that reaches every width at once, with no OnRobot Compute Box. -->
+  <arg name="dummy" default="false" />
+  <let name="backend" value="simulated" if="$(var dummy)" />
+  <let name="backend" value="compute_box" unless="$(var dummy)" />
+
+  <node pkg="openrosde_onrobot_launch" exec="onrobot_rg_driver.py" name="onrobot_rg_driver" output="screen">
+    <param name="backend" value="$(var backend)" type="str" />
+    <param name="gripper" value="$(var gripper)" type="str" />
+    <param name="ip" value="$(var ip)" type="str" />
+    <param name="port" value="$(var port)" type="int" />
+    <param name="changer_addr" value="$(var changer_addr)" type="int" />
+  </node>
+
+</launch>

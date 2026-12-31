@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<launch>
+
+  <!-- OpenRoSDE-specific: moves an OnRobot RG2 or RG6 in Gazebo through a trajectory controller, behind the same topic and services as the real gripper. -->
+  <!-- The robot description holds the gripper and the macro 'onrobot_rg_ros2_control' of 'openrosde_onrobot_description'. -->
+
+  <!-- Gripper model, 'rg2' or 'rg6', which names the controller 'onrobot_<gripper>_trajectory_controller' and its 'config/onrobot_<gripper>_controllers.yaml'. -->
+  <arg name="gripper" default="rg2" />
+  <!-- Prefix of the joint names, as given to the gripper macro of 'onrobot_rg_description', for which 'controller_config_file' must name the joint too. -->
+  <arg name="prefix" default="" />
+  <arg name="controller_config_file" default="$(find-pkg-share openrosde_onrobot_launch)/config/onrobot_$(var gripper)_controllers.yaml" />
+
+  <arg name="service_name" default="/onrobot_rg/set_command" />
+  <arg name="command_topic" default="/onrobot_$(var gripper)_trajectory_controller/joint_trajectory" />
+  <!-- Command that the gripper takes at start, 'o' to open it, or an empty value for none. -->
+  <arg name="initial_command" default="o" />
+
+  <!-- Load the controller of the gripper into the controller manager of the robot. -->
+  <node pkg="controller_manager" exec="spawner" name="onrobot_$(var gripper)_controller_spawner" args="onrobot_$(var gripper)_trajectory_controller --param-file $(var controller_config_file)" output="screen" />
+
+  <!-- Serve the command service of the real gripper and turn each command into a trajectory of the finger joint. -->
+  <node pkg="openrosde_onrobot_launch" exec="onrobot_rg_driver.py" name="onrobot_rg_driver" output="screen">
+    <param name="backend" value="gazebo" type="str" />
+    <param name="gripper" value="$(var gripper)" type="str" />
+    <param name="prefix" value="$(var prefix)" type="str" />
+    <param name="service_name" value="$(var service_name)" type="str" />
+    <param name="command_topic" value="$(var command_topic)" type="str" />
+    <param name="initial_command" value="$(var initial_command)" type="str" />
+  </node>
+
+</launch>

@@ -1,5 +1,5 @@
 # Tests this device with the core of OpenRoSDE, 'openrosde/openrosde', through its reusable workflow 'extension.yml'.
-# The core, which pins no device, checks out this commit beside the extensions that it pins, adds this device to every setup, tests it on the setup of the UR5e alone, and publishes nothing.
+# The core, which pins no device, checks out this commit beside the extensions that it pins, adds this device to every setup, tests it on the setups of the UR5e alone, and publishes nothing.
 # https://github.com/openrosde/openrosde/blob/dev/docs/extensions.md
 
 name: Test with OpenRoSDE
@@ -26,5 +26,5 @@ jobs:
     with:
       core-ref: dev
       extra-extensions: openrosde-device-onrobot
-      # The setup of the UR5e alone, since a device of ROS 1 cannot build on a setup of ROS 2.
-      setups: ur5e
+      # The setups of the UR5e alone, one for each ROS, since the gripper does not depend on the robot.
+      setups: ur5e-ros1 ur5e-ros2

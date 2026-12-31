@@ -1,0 +1,12 @@
+# Trajectory controller of the fingers of an OnRobot RG6 in Gazebo, which 'onrobot_rg_control_default_gazebo.launch.xml' loads.
+# The five other joints of the fingers follow 'finger_joint', as the robot description says.
+onrobot_rg6_trajectory_controller:
+  ros__parameters:
+    type: joint_trajectory_controller/JointTrajectoryController
+    joints:
+      - finger_joint
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
